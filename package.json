@@ -24,7 +24,6 @@
     "./server": "./dist/server/index.js",
     "./auth": "./dist/auth/index.js",
     "./auth/console-forms": "./dist/auth/console-forms.js",
-    "./workspace": "./dist/workspace/index.js",
     "./web": "./dist/web/index.js",
     "./web/router": "./dist/web/router.js",
     "./console": "./dist/console/index.js",

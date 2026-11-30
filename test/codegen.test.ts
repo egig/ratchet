@@ -62,10 +62,9 @@ describe('generate() against a self-contained model fixture', () => {
 
   it('emits a schema with §4 conventions: timestamptz, partial unique index, CHECK, RESTRICT FK', async () => {
     const { modelCount } = await generate({ modelsDir, generatedDir });
-    // 2 user models + 5 built-in auth models (User/Role/Session/Account/Verification) + 2 built-in
-    // workspace models (Workspace/WorkspaceView) — built-ins are always present; feature packages
-    // (e.g. automation) only join through `plugins`.
-    expect(modelCount).toBe(9);
+    // 2 user models + 5 built-in auth models (User/Role/Session/Account/Verification) — built-ins
+    // are always present; feature packages (e.g. workspace, automation) only join through `plugins`.
+    expect(modelCount).toBe(7);
 
     const schemaSrc = await import('node:fs/promises').then((fs) =>
       fs.readFile(path.join(generatedDir, 'schema.ts'), 'utf8'),
@@ -130,22 +129,7 @@ describe('generate() against a self-contained model fixture', () => {
     expect(schemaSrc).toContain("pgTable('sessions'");
   });
 
-  it('always includes the built-in Workspace/WorkspaceView models, imported from `@egig/ratchet/workspace`', async () => {
-    await generate({ modelsDir, generatedDir });
-    const registrySrc = await import('node:fs/promises').then((fs) =>
-      fs.readFile(path.join(generatedDir, 'registry.ts'), 'utf8'),
-    );
-    const schemaSrc = await import('node:fs/promises').then((fs) =>
-      fs.readFile(path.join(generatedDir, 'schema.ts'), 'utf8'),
-    );
-    for (const name of ['Workspace', 'WorkspaceView']) {
-      expect(registrySrc).toContain(`import { ${name} as _${name} } from '@egig/ratchet/workspace';`);
-    }
-    expect(schemaSrc).toContain("pgTable('workspaces'");
-    expect(schemaSrc).toContain("pgTable('workspace_views'");
-  });
-
-  it("assigns the built-in auth models to the 'auth' Domain and the built-in workspace models to the 'workspace' Domain (ADR 0001), grouping them in the console sidebar", async () => {
+  it("assigns the built-in auth models to the 'auth' Domain (ADR 0001), grouping them in the console sidebar", async () => {
     await generate({ modelsDir, generatedDir });
     const registrySrc = await import('node:fs/promises').then((fs) =>
       fs.readFile(path.join(generatedDir, 'registry.ts'), 'utf8'),
@@ -153,10 +137,6 @@ describe('generate() against a self-contained model fixture', () => {
     for (const name of ['User', 'Role', 'Session']) {
       expect(registrySrc).toContain(`domain: "auth"`);
       expect(registrySrc).toContain(`export const ${name} = { ..._${name}, console: { ..._${name}.console, domain: "auth" } };`);
-    }
-    for (const name of ['Workspace', 'WorkspaceView']) {
-      expect(registrySrc).toContain(`domain: "workspace"`);
-      expect(registrySrc).toContain(`export const ${name} = { ..._${name}, console: { ..._${name}.console, domain: "workspace" } };`);
     }
     // a flat, non-domain user model (customer.model.ts, invoice.model.ts) stays a plain re-export.
     expect(registrySrc).toContain('export { Customer } from');

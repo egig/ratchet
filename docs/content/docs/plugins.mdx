@@ -3,7 +3,7 @@ title: Plugins
 description: Add feature packages to a Ratchet app, or write your own.
 ---
 
-A plugin is a feature package — its own models, API routes, and console UI — that you turn on in `ratchet.config.ts`. Agents, chat and workflows ship this way as the [automation plugin](/docs/automation), so an app that doesn't need them carries none of their code or dependencies.
+A plugin is a feature package — its own models, API routes, and console UI — that you turn on in `ratchet.config.ts`. Agents, chat and workflows ship this way as the [automation plugin](/docs/automation), and per-user workspaces as `@egig/ratchet-workspace`, so an app that doesn't need them carries none of their code or dependencies.
 
 ## Using a plugin
 
@@ -38,6 +38,7 @@ Plugin options can hold functions and secrets, so the config module itself is bu
 | API routes | `routes(ctx)` | `[{ prefix, app }]`. Prefixes must be `/api/<segment>`, are mounted after `/api/auth` and before `/api/:model`, and may not shadow a model name, `/api/auth`, or another plugin. |
 | DB decoration | `decorateDb(db, ctx)` | Wraps the database handle before any router is built — for example to observe every mutation. |
 | Setup | `onSetup({ tx, rootRoleId, userId }, ctx)` | Runs inside the first-admin transaction (`/api/auth/setup`, `ratchet create-admin`). |
+| New users | `onUserCreated({ db, user }, ctx)` | Runs for every new user: admin-created (`POST /api/users`, after commit), self-signup and social sign-in, and the first admin (inside the setup transaction, before `onSetup`). Write through `db`. |
 | Services | `service(ctx)` | A value other plugins read as `ctx.plugins[name]`. |
 | Dependencies | `requires`, `optional` | `requires` fails boot when a plugin is missing. `optional` documents a soft dependency; its service may be `undefined`. |
 | Console UI | `console` | Browser module specifier(s) default-exporting a `ConsolePlugin` (below). |
@@ -80,7 +81,7 @@ A plugin's models also get the generic `/api/:model` routes and console screens,
 
 ### `PluginContext`
 
-`routes`, `decorateDb`, `service` and `onSetup` receive the same context:
+`routes`, `decorateDb`, `service`, `onSetup` and `onUserCreated` receive the same context:
 
 - `db`: the app's database handle, already wrapped by every plugin's `decorateDb`.
 - `models`, `domains`: the full registries.
@@ -106,6 +107,11 @@ export default notesConsole;
 ```
 
 - `routes` render inside the console shell and match before the generic `:model/*` screen, so a path equal to a model name replaces that model's list screen.
-- `shellPanel` is the console's right-side panel. `workspacePanel` is the workspace screen's, and receives `{ workspaceId, onWorkspaceChanged }`. Only the first plugin that fills a slot is used, and its toggle button only appears when the slot is filled.
+- `screens` are full-screen pages outside the shell (no sidebar), still behind sign-in. The workspace plugin's `workspace/:workspaceId/*` is one.
+- `index` is the component the console root (`/`) renders. Without one, the root redirects to the first model in the sidebar. The first plugin that sets it wins.
+- `shellPanel` is the console's right-side panel. `panels` fills slots that other plugins define, by name: the workspace plugin's screen has a `workspace` slot whose component receives `{ workspaceId, onWorkspaceChanged }`. A plugin page reads a slot with `useConsolePanel(name)`. Only the first plugin that fills a slot is used, and its toggle button only appears when the slot is filled.
+- `accountLinks` add entries (`{ to, label, icon }`) to the account menu at the bottom of the sidebar.
+
+A full-screen page can reuse the console's own pieces from `@egig/ratchet/console/client`: `RowTable`, `FilterBar`, `SortBar`, `ModelFormDialog`, `BrandMark`, `ThemeToggle`, and the `ui` primitives.
 
 Declare `react`, `react-router`, `@tanstack/react-query` and `@egig/ratchet` as **peer** dependencies, so the console bundle contains one copy of each.

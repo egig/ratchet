@@ -4,15 +4,15 @@ import { useAuth } from './auth.js';
 import { useModels } from './models.js';
 import { useDomains } from './domains.js';
 import { BrandMark } from './BrandMark.js';
-import { ChevronDownIcon, LogOutIcon, ProfileIcon, SettingsIcon, SparklesIcon, WorkspaceIcon } from './icons.js';
-import { useConsolePanel } from './plugins.js';
+import { ChevronDownIcon, LinkIcon, LogOutIcon, ProfileIcon, SettingsIcon, SparklesIcon } from './icons.js';
+import { useConsolePanel, useConsolePlugins } from './plugins.js';
 import { ThemeToggle } from './ThemeToggle.js';
 import { Button } from './ui/button.js';
 import type { ConsoleModelMeta } from '../serialize-model.js';
 import type { ConsoleDomainMeta } from '../serialize-domain.js';
 
 // the plugin side panel's open/closed state is a per-browser UI preference, shared with the
-// workspace screen's own toggle (same key) so it stays consistent across both surfaces. The key
+// workspace plugin's screen toggle (same key) so it stays consistent across both surfaces. The key
 // predates the panel slot (it was the built-in chat's), kept so existing preferences carry over.
 const PANEL_OPEN_STORAGE_KEY = 'ratchet:workspace-chat-open';
 
@@ -99,12 +99,14 @@ function initials(email: string): string {
   return email.slice(0, 2).toUpperCase();
 }
 
-/** Bottom-of-sidebar account control: collapses the signed-in user, their Workspace, Edit
- * profile, and Log out into one popup menu, so the sidebar's main nav only ever lists content,
+/** Bottom-of-sidebar account control: collapses the signed-in user, plugin links
+ * (`ConsolePlugin.accountLinks`, e.g. the workspace plugin's Workspace), Edit profile, and Log out
+ * into one popup menu, so the sidebar's main nav only ever lists content,
  * never account actions. Settings sits just above this as its own footer link (see `Layout`) —
  * it's app configuration, not an account action. */
 function AccountMenu() {
   const { user, logout } = useAuth();
+  const accountLinks = useConsolePlugins().flatMap((p) => p.accountLinks ?? []);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -123,16 +125,17 @@ function AccountMenu() {
     <div ref={ref} className="relative p-2">
       {open && (
         <div className="absolute bottom-full left-2 right-2 mb-1 rounded-md border border-border bg-surface py-1 shadow-lg">
-          {/* `/` is `IndexRedirect`, which navigates to the signed-in user's own Workspace
-              (or the create form if they have none) — no id to look up here. */}
-          <NavLink
-            to="/"
-            onClick={() => setOpen(false)}
-            className="flex items-center gap-2 px-3 py-2 text-sm text-foreground hover:bg-muted"
-          >
-            <WorkspaceIcon className="h-4 w-4 text-muted-foreground" />
-            Workspace
-          </NavLink>
+          {accountLinks.map(({ to, label, icon: Icon = LinkIcon }) => (
+            <NavLink
+              key={`${to}:${label}`}
+              to={to}
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2 px-3 py-2 text-sm text-foreground hover:bg-muted"
+            >
+              <Icon className="h-4 w-4 text-muted-foreground" />
+              {label}
+            </NavLink>
+          ))}
           <NavLink
             to="/profile"
             onClick={() => setOpen(false)}

@@ -1,30 +1,17 @@
-import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Navigate } from 'react-router';
-import { listRows } from './api.js';
-import { queryKeys } from './query-keys.js';
+import { useModels } from './models.js';
+import { useConsolePlugins } from './plugins.js';
 
-interface WorkspaceOption {
-  id: string;
-}
-
-/** The console root itself has no dashboard — land on the signed-in user's own `Workspace` (every
- * account is provisioned one on creation, see `workspace/provisioning.ts`'s
- * `createDefaultWorkspace`), so login/setup drop straight into it. `sort: 'createdAt'` picks the
- * oldest one deterministically when a user has more than one. Falls back to the `workspaces`
- * create form for an account with none (e.g. one created before default-workspace provisioning
- * existed) — `Workspace` is a framework built-in, always registered, so `/workspaces/new` is
- * always a valid route, unlike a fallback onto some consumer app's own first sidebar model. */
+/** The console root itself has no dashboard. A plugin can claim it (`ConsolePlugin.index` — the
+ * workspace plugin lands each user on their own workspace); otherwise it redirects to the first
+ * model in the sidebar, or Settings when the app exposes no model at all. */
 export function IndexRedirect() {
-  const listParams = useMemo(() => ({ limit: 1, offset: 0, sort: 'createdAt' }), []);
-  const { data, isLoading } = useQuery({
-    queryKey: queryKeys.rows('workspaces', listParams),
-    queryFn: () => listRows('workspaces', listParams),
-  });
+  const PluginIndex = useConsolePlugins().find((p) => p.index)?.index;
+  const { models, loading } = useModels();
 
-  if (isLoading) return <p className="text-sm text-gray-500">Loading…</p>;
+  if (PluginIndex) return <PluginIndex />;
+  if (loading) return <p className="text-sm text-gray-500">Loading…</p>;
 
-  const workspaceId = (data?.rows[0] as unknown as WorkspaceOption | undefined)?.id ?? null;
-  if (workspaceId) return <Navigate to={`/workspace/${workspaceId}`} replace />;
-  return <Navigate to="/workspaces/new" replace />;
+  const first = models[0];
+  return <Navigate to={first ? `/${first.name}` : '/settings'} replace />;
 }

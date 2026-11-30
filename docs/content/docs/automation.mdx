@@ -20,7 +20,7 @@ export default defineConfig({
   db: { driver: 'sqlite', url: 'file:./local.db' },
   plugins: [
     automation({
-      // agents: true is the default — chat in the console and workspace panels
+      // agents: true is the default — chat in the console (and workspace) panels
       workflows: {
         adapter: 'inngest',
         appId: 'my-ratchet-app',
@@ -39,7 +39,7 @@ Then run `ratchet generate`, review the migration, and `ratchet migrate`. The pl
 
 ## Agents and chat
 
-With `agents` on (the default), the plugin mounts `/api/automation` and adds a chat panel to the console shell and the workspace screen. First-admin setup (`/setup` or `ratchet create-admin`) also creates an agent, `Ratchet`, holding the `Root` role; connect a model provider from the chat panel's empty state (or **Automation → Providers**).
+With `agents` on (the default), the plugin mounts `/api/automation` and adds a chat panel to the console shell, and to the workspace screen when `@egig/ratchet-workspace` is enabled (list `workspace()` before `automation()`). First-admin setup (`/setup` or `ratchet create-admin`) also creates an agent, `Ratchet`, holding the `Root` role; connect a model provider from the chat panel's empty state (or **Automation → Providers**).
 
 An agent's tools come from its `roleId`: every operation the role's permissions grant becomes a tool (`list_<model>` and `findOne_<model>` for a `read` grant, one tool per write or custom operation). Each tool call is checked again as the *chatting user*, with the same field grants and `scope` as `/api/:model` — so an agent can never read or write more than the person driving it could over the REST API. In a workspace, each turn also gets a snapshot of the open tabs.
 

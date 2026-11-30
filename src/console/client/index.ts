@@ -19,12 +19,25 @@ export { getRow, createRow, updateRow, listRows, callOperation, hasPermission, A
 
 // The plugin console contract — what a `RatchetPlugin.console` module default-exports, plus the
 // shell pieces a plugin page reuses. See plugins.tsx.
-export type { ConsolePlugin, ConsolePanel, WorkspacePanelProps } from './plugins.js';
-export { useConsolePlugins } from './plugins.js';
+export type { ConsolePlugin, ConsolePanel, ConsoleAccountLink } from './plugins.js';
+export { useConsolePlugins, useConsolePanel } from './plugins.js';
 export { queryKeys } from './query-keys.js';
 export { Dialog as ModalDialog } from './Dialog.js';
 export * from './icons.js';
-export { apiRequest } from './api.js';
+export { apiRequest, removeRow } from './api.js';
+
+// Pieces a plugin's full-screen page (`ConsolePlugin.screens`) composes the console's own list
+// views and chrome from — the same components the generic model screens use.
+export { RowTable } from './RowTable.js';
+export type { RowTableProps, RowTableQuery } from './RowTable.js';
+export { FilterBar, sanitizeFilters, countFilters } from './FilterBar.js';
+export type { FilterBarProps, FilterNode, FilterClause, FilterGroupClause } from './FilterBar.js';
+export { SortBar, sortableOptions } from './SortBar.js';
+export type { SortBarProps, SortKey } from './SortBar.js';
+export { ModelFormDialog } from './ModelFormDialog.js';
+export type { ModelFormDialogProps } from './ModelFormDialog.js';
+export { BrandMark } from './BrandMark.js';
+export { ThemeToggle } from './ThemeToggle.js';
 export type { ConsoleModelMeta, ConsoleFieldMeta, ConsoleOperationMeta } from '../serialize-model.js';
 
 // **Experimental**: the console's own UI primitive layer (`ui/index.ts` — Radix Primitives

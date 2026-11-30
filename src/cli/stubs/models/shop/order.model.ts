@@ -3,8 +3,7 @@ import { presetFields } from '@egig/ratchet/auth';
 import { sql } from 'drizzle-orm';
 
 /** Blocks `status` from a plain `update` — the only paths that may change it are `markPaid`/
- * `markFulfilled`/`cancel` below, mirroring `workspaces`' own `locked`/`forbidLockedInUpdate`
- * pattern (models/workspace.model.ts): one field, one dedicated set of operations, so there's
+ * `markFulfilled`/`cancel` below: one field, one dedicated set of operations, so there's
  * exactly one permission pair (`resource:markPaid`, not `resource:update` + `field:status`) that
  * can move an order through its lifecycle. */
 const forbidStatusInUpdate: PipelineFn = (ctx) => {
@@ -60,9 +59,8 @@ const restockOrderItems: PipelineFn = async (ctx) => {
  * (see `ratchet/auth`), so granting `orders:markPaid` alone doesn't imply a raw `orders:update`.
  *
  * Line items live on the separate `order_items` model (models/shop/order-item.model.ts), each
- * pointing back here via its own `orderId` — browse them filtered by order, the same one-to-many
- * shape `workspace_views` uses for `workspaces` (see that model's own doc comment for why this
- * framework prefers a plain FK over `field.referenceToMany()` here).
+ * pointing back here via its own `orderId` — browse them filtered by order. A plain FK on the child
+ * is the framework's preferred one-to-many shape over `field.referenceToMany()`.
  */
 export const Order = defineModel('orders', {
   fields: {

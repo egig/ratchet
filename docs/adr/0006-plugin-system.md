@@ -15,7 +15,7 @@ Decisions, and why:
   `ratchet add <name>` command can later write this line.
 - **A general contract, sized to what automation needs** (`RatchetPlugin`): models/domains/forms,
   routes, `decorateDb`, `onSetup`, `service`, `requires`/`optional`, console modules and console
-  styles. Workspace exposes its first piece (a service) through it, ahead of its own extraction.
+  styles. Workspace followed as `@egig/ratchet-workspace` (see the addendum below).
   `apiVersion` is checked at codegen and boot so an incompatible plugin fails with a clear error.
 - **Plugins get a `PluginContext`, not core's internals as package exports.** Its `kit` groups the
   persistence, query, access, HTTP and serialization helpers core's own routers use, so plugin
@@ -42,3 +42,20 @@ Decisions, and why:
   because its `.tsx` lives in `node_modules`.
 - **Clean break, no shim.** A re-export from `@egig/ratchet/automation` would make core depend on
   the plugin, which defeats the split.
+
+## Addendum: workspace (plugin API v2)
+
+Workspace was extracted the same way, into `egig/ratchet-workspace`. It needed three things the
+v1 contract lacked, so the contract grew (v2) instead of core keeping special cases:
+
+- **`onUserCreated`.** Core used to create each user's default workspace from `User`'s create
+  pipeline, better-auth's user hook and first-admin setup. Those three paths now fire one
+  `AppHooks.userCreated` (`OperationContext.hooks`, threaded by the generic router), backed by
+  every plugin's `onUserCreated`.
+- **Console `screens`, `index`, `panels`, `accountLinks`.** The workspace page lives outside the
+  shell, claims the console root, and adds an account-menu link. Its side panel became a named
+  slot (`panels.workspace`) that the slot's owner defines, so core no longer knows about it. The
+  automation plugin fills it with structural types and no dependency on the workspace package.
+- **The role template link flipped.** `Role.workspaceTemplateId` referenced a plugin table from a
+  core model. It is now `Workspace.templateForRoleId`, owned by the plugin.
+

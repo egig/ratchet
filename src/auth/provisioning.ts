@@ -1,7 +1,7 @@
 import type { AnyDb } from '../core/db.js';
 import { PipelineError } from '../core/pipeline.js';
 import { insertRow, updateRow } from '../core/persistence.js';
-import { Workspace, DEFAULT_WORKSPACE_NAME } from '../workspace/index.js';
+import type { AppHooks } from '../core/pipeline.js';
 import type { PluginSetupInfo } from '../plugin/types.js';
 import { User, Role } from './models/index.js';
 import { findRoleByName, hasRootAdmin, listPermissionsForRole } from './lookup.js';
@@ -14,7 +14,8 @@ const ROOT_ROLE_NAME = 'Root';
  * a concurrent double-submit can't create two. Becomes a permanent 409 once any user holds `*:*`,
  * regardless of that user's `active` state (see `hasRootAdmin`'s doc comment).
  *
- * Then runs `onSetup` — every plugin's setup hook (`RatchetPlugin.onSetup`), inside the same
+ * Then fires `hooks.userCreated` for the new admin (as every other user-creation path does), and
+ * runs `onSetup` — every plugin's setup hook (`RatchetPlugin.onSetup`), inside the same
  * transaction, so a plugin can seed its own first rows (e.g. the automation plugin's default
  * agent holding the Root role) atomically with the admin itself.
  *
@@ -24,7 +25,7 @@ const ROOT_ROLE_NAME = 'Root';
 export async function provisionRootAdmin(
   db: AnyDb,
   params: { email: string; password: string },
-  onSetup?: (info: PluginSetupInfo) => Promise<void>,
+  opts: { onSetup?: (info: PluginSetupInfo) => Promise<void>; hooks?: AppHooks } = {},
 ): Promise<Record<string, unknown>> {
   return db.transaction(async (tx) => {
     if (await hasRootAdmin(tx)) {
@@ -55,11 +56,8 @@ export async function provisionRootAdmin(
     // mixed-case address provisioned here could never sign in through `/sign-in/email`.
     const user = await insertRow(tx, User, { email: params.email.trim().toLowerCase(), name: '', roleId: role.id });
     await writeCredentialPassword(tx, user.id as string, params.password);
-    // the freshly-created `Root` role above has no workspaceTemplateId yet, so this is always the
-    // blank default — see `workspace/provisioning.ts`'s `createDefaultWorkspace`, which this
-    // mirrors for the one user-creation path that doesn't run through a pipe().
-    await insertRow(tx, Workspace, { userId: user.id, name: DEFAULT_WORKSPACE_NAME });
-    await onSetup?.({ tx, rootRoleId: role.id as string, userId: user.id as string });
+    await opts.hooks?.userCreated?.(user, tx);
+    await opts.onSetup?.({ tx, rootRoleId: role.id as string, userId: user.id as string });
 
     return user;
   });

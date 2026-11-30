@@ -1,6 +1,6 @@
 import { App, type Ctx } from '../router/http-app.js';
 import type { AnyDb } from '../core/db.js';
-import { PipelineError } from '../core/pipeline.js';
+import { PipelineError, type AppHooks } from '../core/pipeline.js';
 import { redactSensitiveFields } from '../core/serialize.js';
 import { toErrorResponse } from '../router/errors.js';
 import { readJsonBody } from '../router/create-router.js';
@@ -34,6 +34,9 @@ export interface AuthRouterOptions {
   auth?: RatchetAuth;
   /** plugin setup hooks, run inside the `/setup` provisioning transaction (see `provisionRootAdmin`) */
   onSetup?: (info: PluginSetupInfo) => Promise<void>;
+  /** app lifecycle callbacks (plugins' `onUserCreated`) — fired by better-auth's user-create hook
+   * and by `/setup`, see `AppHooks` */
+  hooks?: AppHooks;
 }
 
 /**
@@ -51,7 +54,7 @@ export interface AuthRouterOptions {
  * `provisionRootAdmin` directly against the DB.
  */
 export function createAuthRouter(db: AnyDb, opts: AuthRouterOptions = {}): App {
-  const auth = opts.auth ?? createRatchetAuth(db, opts.config);
+  const auth = opts.auth ?? createRatchetAuth(db, opts.config, opts.hooks);
   const app = new App();
 
   app.onError((err, c) => {
@@ -72,7 +75,7 @@ export function createAuthRouter(db: AnyDb, opts: AuthRouterOptions = {}): App {
     const email = requireString(body, 'email');
     const password = requireString(body, 'password');
 
-    const user = await provisionRootAdmin(db, { email, password }, opts.onSetup);
+    const user = await provisionRootAdmin(db, { email, password }, { onSetup: opts.onSetup, hooks: opts.hooks });
 
     const res = await auth.api.signInEmail({ body: { email, password }, headers: c.req.raw.headers, asResponse: true });
     if (!res.ok) throw new PipelineError({ code: 'INTERNAL', status: 500, message: 'setup: sign-in after provisioning failed' });

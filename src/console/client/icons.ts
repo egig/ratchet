@@ -50,4 +50,5 @@ export {
   PlusCircleIcon,
   ArrowsRightLeftIcon as BranchIcon,
   ArrowPathIcon as LoopIcon,
+  LinkIcon,
 } from '@heroicons/react/20/solid';

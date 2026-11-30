@@ -12,11 +12,12 @@ export interface ConsolePanel<P = object> {
   component: ComponentType<P>;
 }
 
-/** Props the workspace screen's panel receives. */
-export interface WorkspacePanelProps {
-  workspaceId: string;
-  /** call after the panel changed workspace data (e.g. an agent edited tabs) — the tab strip refetches */
-  onWorkspaceChanged: () => void;
+/** A link a plugin adds to the console's account menu (bottom of the sidebar). */
+export interface ConsoleAccountLink {
+  /** console-relative path, e.g. '/' or '/workspace' */
+  to: string;
+  label: string;
+  icon?: IconComponent;
 }
 
 /**
@@ -29,10 +30,19 @@ export interface ConsolePlugin {
   /** pages inside the console shell (`Layout`), matched before the generic `:model/*` route — so a
    * path equal to a model name (e.g. `workflows`) replaces that model's generic list screen */
   routes?: Array<{ path: string; element: ReactNode }>;
+  /** full-screen pages outside the console shell (no sidebar), still behind sign-in — e.g. the
+   * workspace plugin's `workspace/:workspaceId/*` */
+  screens?: Array<{ path: string; element: ReactNode }>;
+  /** what the console root (`/`) renders, instead of core's redirect to the first sidebar model.
+   * The first plugin (in `plugins` order) that sets it wins. */
+  index?: ComponentType;
   /** right-side panel of the console shell */
   shellPanel?: ConsolePanel;
-  /** right-side panel of the workspace screen */
-  workspacePanel?: ConsolePanel<WorkspacePanelProps>;
+  /** panels for slots other plugins define, keyed by slot name — e.g. the workspace plugin's
+   * screen reads `useConsolePanel('workspace')`. Props are the slot owner's contract. */
+  panels?: Record<string, ConsolePanel<any>>;
+  /** extra entries in the account menu, above "Edit profile" */
+  accountLinks?: ConsoleAccountLink[];
 }
 
 const ConsolePluginsContext = createContext<readonly ConsolePlugin[]>([]);
@@ -45,7 +55,10 @@ export function useConsolePlugins(): readonly ConsolePlugin[] {
   return useContext(ConsolePluginsContext);
 }
 
-/** The panel filling `slot`, or `undefined` when no plugin fills it. */
-export function useConsolePanel<K extends 'shellPanel' | 'workspacePanel'>(slot: K): ConsolePlugin[K] | undefined {
-  return useConsolePlugins().find((p) => p[slot])?.[slot];
+/** The panel filling `slot`, or `undefined` when no plugin fills it. `'shellPanel'` is the console
+ * shell's own slot; any other name is looked up in plugins' `panels`. */
+export function useConsolePanel<P = object>(slot: string): ConsolePanel<P> | undefined {
+  const plugins = useConsolePlugins();
+  if (slot === 'shellPanel') return plugins.find((p) => p.shellPanel)?.shellPanel as ConsolePanel<P> | undefined;
+  return plugins.find((p) => p.panels?.[slot])?.panels?.[slot] as ConsolePanel<P> | undefined;
 }

@@ -9,6 +9,7 @@ import { defineModel, defineDomain, field, wrapDb, type AnyDb } from '../src/cor
 import { App } from '../src/router/index.js';
 import { createRatchetApp } from '../src/server/index.js';
 import { definePlugin, PLUGIN_API_VERSION, type RatchetPlugin } from '../src/plugin/index.js';
+import { assemblePlugins } from '../src/plugin/assemble.js';
 
 // The plugin contract (src/plugin/) exercised with a fake plugin — no real feature package needed.
 
@@ -46,7 +47,7 @@ describe('plugin contract — codegen', () => {
 
   it("joins a plugin's models, domains and forms into the generated files, imported from its `module`", async () => {
     const result = await generate({ modelsDir, generatedDir, plugins: [fakePlugin()] });
-    expect(result.modelCount).toBe(8); // 5 auth + 2 workspace built-ins + the plugin's 1
+    expect(result.modelCount).toBe(6); // 5 auth built-ins + the plugin's 1
     expect(result.domainCount).toBe(1);
 
     const registry = await read('registry.ts');
@@ -176,10 +177,23 @@ describe('plugin contract — createRatchetApp', () => {
     expect(seenService).toEqual({ hello: 'world' });
   });
 
-  it('always includes the built-in workspace plugin service', async () => {
-    let services: Record<string, unknown> = {};
+  it('registers no plugin the config does not list', async () => {
+    let services: Record<string, unknown> = { sentinel: true };
     const probe = fakePlugin({ routes: (ctx) => ((services = ctx.plugins), []) });
     await createRatchetApp({ db, bundle: { models: {}, domains: {}, plugins: [probe] } });
-    expect(typeof (services.workspace as { snapshot?: unknown })?.snapshot).toBe('function');
+    expect(services).toEqual({});
+  });
+
+  it("runs every plugin's onUserCreated, in plugin order, through the assembled `hooks.userCreated`", async () => {
+    const calls: Array<[string, unknown, AnyDb]> = [];
+    const first = fakePlugin({ name: 'first', onUserCreated: async ({ user, db: d }) => void calls.push(['first', user.id, d]) });
+    const second = fakePlugin({ name: 'second', onUserCreated: async ({ user, db: d }) => void calls.push(['second', user.id, d]) });
+    const runtime = await assemblePlugins({ plugins: [first, second], db, models: {}, domains: {}, env: 'development' });
+    const tx = {} as AnyDb;
+    await runtime.hooks.userCreated!({ id: 'u1' }, tx);
+    expect(calls).toEqual([
+      ['first', 'u1', tx],
+      ['second', 'u1', tx],
+    ]);
   });
 });

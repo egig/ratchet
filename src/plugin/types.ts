@@ -10,7 +10,7 @@ import type { PluginToolkit } from './toolkit.js';
  * `ratchet generate` refuse to load a plugin whose version doesn't match, so an incompatible
  * plugin fails at boot with a clear message instead of crashing on a missing context member.
  */
-export const PLUGIN_API_VERSION = 1;
+export const PLUGIN_API_VERSION = 2;
 
 /** A router a plugin mounts. `prefix` must start with `/api/` and must not collide with any
  * model's `/api/:model` segment or another plugin's prefix (checked at boot). Mounted after
@@ -23,6 +23,15 @@ export interface PluginRoute {
 /** What `onSetup` receives — the first-admin bootstrap (`POST /api/auth/setup`,
  * `ratchet create-admin`) runs every plugin's hook inside its own transaction, after the Root
  * role and the first user exist. */
+/** What `onUserCreated` receives. */
+export interface PluginUserCreatedInfo {
+  /** where the user was just written: the app's handle after a console/API create or self-signup
+   * (post-commit), or the setup transaction during first-admin bootstrap — write through this */
+  db: AnyDb;
+  /** the persisted `users` row (camelCase: `id`, `email`, `roleId`, ...) */
+  user: Record<string, unknown>;
+}
+
 export interface PluginSetupInfo {
   /** the transaction handle — write through this, never the outer `ctx.db` */
   tx: AnyDb;
@@ -77,6 +86,10 @@ export interface RatchetPlugin {
   decorateDb?: (db: AnyDb, ctx: PluginContext) => AnyDb;
   routes?: (ctx: PluginContext) => PluginRoute[] | Promise<PluginRoute[]>;
   onSetup?: (info: PluginSetupInfo, ctx: PluginContext) => Promise<void>;
+  /** runs after every new `User` — admin-created (`POST /api/users`), self-signup / social
+   * sign-in, and the first admin (before `onSetup`, inside the setup transaction). E.g. the
+   * workspace plugin provisions each account's default workspace here. */
+  onUserCreated?: (info: PluginUserCreatedInfo, ctx: PluginContext) => Promise<void>;
   /** bare specifier(s) of browser modules whose default export is a `ConsolePlugin`
    * (`@egig/ratchet/console/client`). Bundled into the console via `ratchet:plugins`. A list lets
    * a plugin ship only the UI its enabled features need. */

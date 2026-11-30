@@ -8,7 +8,6 @@ import type { AuthConfig } from '../auth/better-auth.js';
 import { assertValidConsolePath } from './console-path.js';
 import { assemblePlugins } from '../plugin/assemble.js';
 import type { RatchetPlugin } from '../plugin/types.js';
-import { workspacePlugin } from '../workspace/plugin.js';
 import type { ModelDefinition } from '../core/model.js';
 import type { DomainDefinition } from '../core/domain.js';
 import type { FileStorage } from '../core/storage.js';
@@ -28,9 +27,6 @@ export interface RatchetBundle {
   /** `ratchet.config.ts`'s `plugins` — `.ratchet/app.ts` imports the config module to carry them */
   plugins?: RatchetPlugin[];
 }
-
-/** Plugins every app gets regardless of config, ahead of the consumer's own. */
-export const BUILTIN_PLUGINS: RatchetPlugin[] = [workspacePlugin];
 
 export interface RatchetAppOptions {
   /** drizzle-postgres client (already constructed — `createRatchetApp` never reads config) */
@@ -81,7 +77,7 @@ export async function createRatchetApp(opts: RatchetAppOptions): Promise<App> {
   // Plugins first: `decorateDb` may wrap the handle (e.g. workflow triggers observing every
   // mutation), and every router below must be built over the decorated one.
   const plugins = await assemblePlugins({
-    plugins: [...BUILTIN_PLUGINS, ...(bundle.plugins ?? [])],
+    plugins: bundle.plugins ?? [],
     db: opts.db,
     models,
     domains,
@@ -102,9 +98,9 @@ export async function createRatchetApp(opts: RatchetAppOptions): Promise<App> {
   //                                   console so a `consolePath: '/'` can't shadow it
   //   consolePath                   — the admin SPA
   //   /_ratchet · /                 — the web app (catch-all), only when opts.web is supplied
-  app.route('/api/auth', createAuthRouter(db, { env, config: opts.auth, onSetup: plugins.runSetup }));
+  app.route('/api/auth', createAuthRouter(db, { env, config: opts.auth, onSetup: plugins.runSetup, hooks: plugins.hooks }));
   for (const { prefix, app: pluginApp } of plugins.routes) app.route(prefix, pluginApp);
-  app.route('/api', createApiRouter(models, db, storage));
+  app.route('/api', createApiRouter(models, db, storage, { hooks: plugins.hooks }));
   app.route('/_site-assets', createSiteAssetsRouter(db, storage, domains));
 
   if (opts.consoleAssets) {

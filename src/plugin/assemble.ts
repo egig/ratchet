@@ -1,4 +1,5 @@
 import type { AnyDb } from '../core/db.js';
+import type { AppHooks } from '../core/pipeline.js';
 import type { ModelDefinition } from '../core/model.js';
 import type { DomainDefinition } from '../core/domain.js';
 import { PLUGIN_API_VERSION, type PluginContext, type PluginRoute, type PluginSetupInfo, type RatchetPlugin } from './types.js';
@@ -68,6 +69,8 @@ export interface PluginRuntime {
   routes: PluginRoute[];
   /** runs every plugin's `onSetup`, in plugin order, inside the caller's transaction */
   runSetup: (info: PluginSetupInfo) => Promise<void>;
+  /** core lifecycle callbacks backed by every plugin's hooks — pass to the routers that fire them */
+  hooks: AppHooks;
 }
 
 export async function assemblePlugins(opts: {
@@ -108,6 +111,11 @@ export async function assemblePlugins(opts: {
     routes: tagged.map(({ prefix, app }) => ({ prefix, app })),
     runSetup: async (info) => {
       for (const p of plugins) await p.onSetup?.(info, ctx);
+    },
+    hooks: {
+      userCreated: async (user, db) => {
+        for (const p of plugins) await p.onUserCreated?.({ db, user }, ctx);
+      },
     },
   };
 }

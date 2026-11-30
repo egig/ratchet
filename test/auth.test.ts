@@ -6,7 +6,7 @@ import { connectTestDb } from './helpers/db.js';
 import { defineModel, field } from '../src/core/index.js';
 import { generateId } from '../src/core/id.js';
 import { insertRow } from '../src/core/persistence.js';
-import type { OperationContext } from '../src/core/pipeline.js';
+import type { AppHooks, OperationContext } from '../src/core/pipeline.js';
 import { hashPassword, verifyPassword } from '../src/auth/password.js';
 import { presetFields } from '../src/auth/pipeline.js';
 import { resolveSessionToken } from '../src/auth/cookie.js';
@@ -57,6 +57,13 @@ describeIfDb('auth system (against a live Postgres)', () => {
   let db: AnyDb;
   let authApp: App;
   let setupCalls: { rootRoleId: string; userId: string; inTx: boolean }[] = [];
+  // every user-creation path fires `hooks.userCreated` (plugins' `onUserCreated`)
+  let userCreatedCalls: { email: unknown; inTx: boolean }[] = [];
+  const hooks: AppHooks = {
+    userCreated: async (user, d) => {
+      userCreatedCalls.push({ email: user.email, inTx: d !== db });
+    },
+  };
   let prodAuthApp: App;
   let apiApp: ReturnType<typeof createApiRouter>;
   let consoleApp: ReturnType<typeof createConsoleRouter>;
@@ -103,7 +110,7 @@ describeIfDb('auth system (against a live Postgres)', () => {
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS roles (
         id uuid PRIMARY KEY, created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL, deleted_at timestamptz, created_by_id uuid,
-        name varchar NOT NULL, description text, workspace_template_id uuid, permissions jsonb NOT NULL DEFAULT '{}'
+        name varchar NOT NULL, description text, permissions jsonb NOT NULL DEFAULT '{}'
       )`);
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS users (
@@ -154,21 +161,6 @@ describeIfDb('auth system (against a live Postgres)', () => {
         id uuid PRIMARY KEY, created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL, deleted_at timestamptz, created_by_id uuid,
         title varchar NOT NULL, locked boolean NOT NULL DEFAULT false
       )`);
-    // register/setup/admin-created-user all provision a default `Workspace` (see
-    // `workspace/provisioning.ts`'s `createDefaultWorkspace`) — needed for those flows to work,
-    // even though this suite otherwise has nothing to do with the workspace domain. No role here
-    // ever sets `workspace_template_id`, so `workspace_views` is never touched. Never
-    // truncated/dropped below: `workspace.test.ts` also writes to `workspaces` and runs
-    // concurrently — vitest parallelizes test files against the same live DB — so this suite only
-    // creates it and otherwise leaves it alone; every assertion here is scoped to its own user's
-    // id regardless.
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS workspaces (
-        id uuid PRIMARY KEY, created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL, deleted_at timestamptz, created_by_id uuid,
-        user_id uuid NOT NULL, name varchar NOT NULL, locked boolean NOT NULL DEFAULT false,
-        chat_enabled boolean NOT NULL DEFAULT true
-      )`);
-
     // mounted at `/api/auth` exactly as `createRatchetApp` does — better-auth's handler matches on
     // the full path (its `basePath`).
     const secret = 'test-secret-test-secret-test-secret-0123';
@@ -180,11 +172,12 @@ describeIfDb('auth system (against a live Postgres)', () => {
         onSetup: async ({ tx, rootRoleId, userId }) => {
           setupCalls.push({ rootRoleId, userId, inTx: tx !== db });
         },
+        hooks,
       }),
     );
     prodAuthApp = new App();
     prodAuthApp.route('/api/auth', createAuthRouter(db, { env: 'production', config: { secret, baseURL: 'http://localhost' } }));
-    apiApp = createApiRouter({ roles: Role, users: User, notes: Note, lockable_docs: LockableDoc }, db);
+    apiApp = createApiRouter({ roles: Role, users: User, notes: Note, lockable_docs: LockableDoc }, db, undefined, { hooks });
     consoleApp = createConsoleRouter(
       createNodeFsAssetSource('.ratchet-test'),
       { users: User, roles: Role, sessions: Session, widgets: Widget },
@@ -195,7 +188,7 @@ describeIfDb('auth system (against a live Postgres)', () => {
 
   beforeEach(async () => {
     setupCalls = [];
-    // `workspaces` is deliberately not truncated here — see the beforeAll note above.
+    userCreatedCalls = [];
     await db.execute(sql`TRUNCATE TABLE notes, lockable_docs, sessions, accounts, verifications, users, roles, agents, providers`);
   });
 
@@ -324,6 +317,8 @@ describeIfDb('auth system (against a live Postgres)', () => {
       const roles = (await db.execute(sql`SELECT id FROM roles WHERE name = 'Root'`)) as unknown as { id: string }[];
       const users = (await db.execute(sql`SELECT id FROM users WHERE email = 'root8@example.com'`)) as unknown as { id: string }[];
       expect(setupCalls).toEqual([{ rootRoleId: roles[0]!.id, userId: users[0]!.id, inTx: true }]);
+      // the first admin fires userCreated too, inside the same transaction, before onSetup
+      expect(userCreatedCalls).toEqual([{ email: 'root8@example.com', inTx: true }]);
       // core seeds no agent of its own — that's the automation plugin's `onSetup` now
       const agents = (await db.execute(sql`SELECT id FROM agents`)) as unknown as unknown[];
       expect(agents.length).toBe(0);
@@ -370,13 +365,9 @@ describeIfDb('auth system (against a live Postgres)', () => {
     expect(accounts[0]!.password).toMatch(/^pbkdf2:/);
   });
 
-  it('sign-up also provisions a blank default Workspace (workspace/provisioning.ts) — a fresh account has no roleId yet', async () => {
-    const { user } = await registerUser('workspace-on-register@example.com');
-
-    const rows = (await db.execute(
-      sql`SELECT name FROM workspaces WHERE user_id = ${user.id}`,
-    )) as unknown as { name: string }[];
-    expect(rows).toEqual([{ name: 'My Workspace' }]);
+  it('sign-up fires the userCreated hook (plugins\' onUserCreated) for the new account', async () => {
+    await registerUser('hook-on-register@example.com');
+    expect(userCreatedCalls).toEqual([{ email: 'hook-on-register@example.com', inTx: false }]);
   });
 
   it("sign-up can't claim a role or set `active` — both are better-auth `input: false` fields", async () => {
@@ -574,6 +565,20 @@ describeIfDb('auth system (against a live Postgres)', () => {
       expect(res.status).toBe(200);
       expect((await signIn('no-password@example.com', 'first-password')).status).toBe(200);
     });
+  });
+
+  it('an admin-created user (POST /api/users) fires the userCreated hook post-commit', async () => {
+    const admin = await registerUser('hook-admin@example.com');
+    await grantRole(admin.user.id as string, [{ resource: 'users', action: 'create', fields: '*', scope: 'any' }]);
+    userCreatedCalls = [];
+
+    const res = await apiApp.request('/users', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${admin.token}` },
+      body: JSON.stringify({ email: 'hook-created@example.com' }),
+    });
+    expect(res.status).toBe(201);
+    expect(userCreatedCalls).toEqual([{ email: 'hook-created@example.com', inTx: false }]);
   });
 
   describe('cookie-based session (admin SPA transport)', () => {

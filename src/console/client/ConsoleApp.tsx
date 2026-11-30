@@ -10,7 +10,6 @@ import { IndexRedirect } from './IndexRedirect.js';
 import { ModelListPage } from './ModelListPage.js';
 import { SettingsPage } from './SettingsPage.js';
 import { ProfilePage } from './ProfilePage.js';
-import { WorkspacePage } from './WorkspacePage.js';
 import { CustomFormsProvider, type ModelFormComponent } from './custom-forms.js';
 import { FieldInputOverridesProvider, type FieldInputOverrides } from './field-input-overrides.js';
 import { ConsolePluginsProvider, type ConsolePlugin } from './plugins.js';
@@ -56,7 +55,9 @@ export function ConsoleApp({ customForms, fieldInputs, plugins = [] }: ConsoleAp
                 <Route path="/setup" element={<SetupPage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route element={<RequireAuth />}>
-                  <Route path="workspace/:workspaceId/*" element={<WorkspacePage />} />
+                  {plugins.flatMap((p) =>
+                    (p.screens ?? []).map((r) => <Route key={`${p.name}:screen:${r.path}`} path={r.path} element={r.element} />),
+                  )}
                   <Route path="profile" element={<ProfilePage />} />
                   <Route element={<Layout />}>
                     <Route index element={<IndexRedirect />} />

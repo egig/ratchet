@@ -1,6 +1,5 @@
 import { User, Role, Session, Account, Verification } from '../auth/models/index.js';
 import type { RatchetPlugin } from '../plugin/types.js';
-import { Workspace, WorkspaceView } from '../workspace/models/index.js';
 import type { ScannedModel } from './scan.js';
 import type { ScannedDomain } from './scan-domains.js';
 import type { ScannedForm } from './scan-forms.js';
@@ -19,8 +18,6 @@ export const BUILTIN_MODELS: ScannedModel[] = [
   { filePath: '@egig/ratchet/auth (Session)', exportName: 'Session', model: Session, builtinPackage: '@egig/ratchet/auth', domain: 'auth' },
   { filePath: '@egig/ratchet/auth (Account)', exportName: 'Account', model: Account, builtinPackage: '@egig/ratchet/auth', domain: 'auth' },
   { filePath: '@egig/ratchet/auth (Verification)', exportName: 'Verification', model: Verification, builtinPackage: '@egig/ratchet/auth', domain: 'auth' },
-  { filePath: '@egig/ratchet/workspace (Workspace)', exportName: 'Workspace', model: Workspace, builtinPackage: '@egig/ratchet/workspace', domain: 'workspace' },
-  { filePath: '@egig/ratchet/workspace (WorkspaceView)', exportName: 'WorkspaceView', model: WorkspaceView, builtinPackage: '@egig/ratchet/workspace', domain: 'workspace' },
 ];
 
 /**

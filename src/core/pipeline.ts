@@ -47,7 +47,28 @@ export interface OperationContext {
    * exists. Optional because call sites outside the generic `/api/:model` router (e.g.
    * `/api/auth/setup`) don't need it. */
   registry?: Record<string, ModelDefinition>;
+  /** app lifecycle callbacks, set by the router that builds this ctx — see `AppHooks` */
+  hooks?: AppHooks;
 }
+
+/**
+ * App-level lifecycle callbacks core code fires at fixed points, so a plugin can react without
+ * core knowing about it. `createRatchetApp` assembles them from every plugin
+ * (`RatchetPlugin.onUserCreated`, src/plugin/types.ts) and threads them through the generic
+ * router (`OperationContext.hooks`), better-auth's database hooks, and `provisionRootAdmin`.
+ */
+export interface AppHooks {
+  /** a `User` row was just created — by `POST /api/users` (post-commit), self-signup / social
+   * sign-in, or first-admin setup (inside its transaction, so `db` is that transaction) */
+  userCreated?: (user: Record<string, unknown>, db: AnyDb) => Promise<void>;
+}
+
+/** The step `User.operations.create` ends with: fires `ctx.hooks.userCreated` for the
+ * just-persisted row. A no-op when the ctx carries no hooks (e.g. a test router). */
+export const runUserCreatedHooks: PipelineFn = async (ctx) => {
+  if (ctx.doc && ctx.hooks?.userCreated) await ctx.hooks.userCreated(ctx.doc, ctx.db);
+  return ctx;
+};
 
 export interface PipelineErrorOptions {
   code: string;

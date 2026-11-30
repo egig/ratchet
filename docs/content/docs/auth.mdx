@@ -10,7 +10,7 @@ Authentication is [better-auth](https://www.better-auth.com), mounted at `/api/a
 | Model | Table | |
 |---|---|---|
 | `User` | `users` | `email`, `name`, `emailVerified`, `image` (better-auth's), plus `roleId` and `active` (Ratchet's) |
-| `Role` | `roles` | name, description, workspace template, and the `permissions` tree |
+| `Role` | `roles` | name, description, and the `permissions` tree |
 | `Session` | `sessions` | one row per signed-in device; hidden from the console |
 | `Account` | `accounts` | one row per sign-in method: `credential` (email/password hash) or an OAuth provider; hidden |
 | `Verification` | `verifications` | email-verification and password-reset tokens, OAuth state; hidden |

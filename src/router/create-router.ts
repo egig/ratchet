@@ -3,7 +3,7 @@ import type { AnyDb } from '../core/db.js';
 import type { FileStorage } from '@flystorage/file-storage';
 import type { FileFieldDefinition } from '../core/field.js';
 import type { CustomOperationDefinition, ModelDefinition } from '../core/model.js';
-import type { OperationContext } from '../core/pipeline.js';
+import type { AppHooks, OperationContext } from '../core/pipeline.js';
 import { PipelineError, forceOwnerOnCreate, assertOwnsRow as assertOwnsRowById, ownerFieldOf } from '../core/pipeline.js';
 import { generateId } from '../core/id.js';
 import { fetchRow } from '../core/persistence.js';
@@ -183,8 +183,16 @@ function requireStorage(storage: FileStorage | undefined): FileStorage {
  * takes a `ConsoleAssetSource`: a storage backend isn't always resolvable from a plain config
  * value (e.g. Cloudflare R2 is an `env`-injected binding), so the app's own entry file builds and
  * passes in whichever adapter fits its deploy target.
+ *
+ * `opts.hooks` (app lifecycle callbacks assembled from plugins, see `AppHooks`) rides along on
+ * every `OperationContext` this router builds.
  */
-export function createApiRouter(registry: Record<string, ModelDefinition>, db: AnyDb, storage?: FileStorage): App {
+export function createApiRouter(
+  registry: Record<string, ModelDefinition>,
+  db: AnyDb,
+  storage?: FileStorage,
+  opts: { hooks?: AppHooks } = {},
+): App {
   const app = new App();
 
   app.onError((err, c) => {
@@ -330,6 +338,7 @@ export function createApiRouter(registry: Record<string, ModelDefinition>, db: A
       db,
       request: c.req.raw,
       registry,
+      hooks: opts.hooks,
       user: toCtxUser(user),
     };
     const result = await model.operations.create(ctx);
@@ -352,6 +361,7 @@ export function createApiRouter(registry: Record<string, ModelDefinition>, db: A
       db,
       request: c.req.raw,
       registry,
+      hooks: opts.hooks,
       user: toCtxUser(user),
     };
     const result = await model.operations.update(ctx);
@@ -412,6 +422,7 @@ export function createApiRouter(registry: Record<string, ModelDefinition>, db: A
       db,
       request: c.req.raw,
       registry,
+      hooks: opts.hooks,
       user: toCtxUser(user),
     };
     const result = await pipelineFn(ctx);
@@ -431,6 +442,7 @@ export function createApiRouter(registry: Record<string, ModelDefinition>, db: A
       db,
       request: c.req.raw,
       registry,
+      hooks: opts.hooks,
       user: toCtxUser(user),
     };
     const result = await model.operations.remove(ctx);

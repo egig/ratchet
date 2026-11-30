@@ -3,11 +3,10 @@ import { APIError } from 'better-auth/api';
 import { bearer } from 'better-auth/plugins';
 import type { AnyDb } from '../core/db.js';
 import { generateId } from '../core/id.js';
-import { createDefaultWorkspace } from '../workspace/provisioning.js';
+import type { AppHooks } from '../core/pipeline.js';
 import { ratchetAdapter } from './adapter.js';
 import { COOKIE_PREFIX } from './cookie.js';
 import { findUserById } from './lookup.js';
-import { User } from './models/user.model.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from './pipeline.js';
 
@@ -29,7 +28,7 @@ export const AUTH_BASE_PATH = '/api/auth';
  */
 export type AuthConfig = Omit<BetterAuthOptions, 'database' | 'basePath'>;
 
-export function createRatchetAuth(db: AnyDb, config: AuthConfig = {}) {
+export function createRatchetAuth(db: AnyDb, config: AuthConfig = {}, hooks: AppHooks = {}) {
   const userHooks = config.databaseHooks?.user;
   const sessionHooks = config.databaseHooks?.session;
 
@@ -73,10 +72,10 @@ export function createRatchetAuth(db: AnyDb, config: AuthConfig = {}) {
         ...userHooks,
         create: {
           ...userHooks?.create,
-          // Self-signup (and social sign-in) gets the same blank default workspace an admin-created
+          // Self-signup (and social sign-in) fires the same `userCreated` hook an admin-created
           // user does (`User.operations.create`, user.model.ts).
           after: async (user, ctx) => {
-            await createDefaultWorkspace({ operation: 'create', input: {}, doc: user, model: User, db });
+            await hooks.userCreated?.(user as Record<string, unknown>, db);
             await userHooks?.create?.after?.(user, ctx);
           },
         },

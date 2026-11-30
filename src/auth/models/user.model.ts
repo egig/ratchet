@@ -1,5 +1,5 @@
 import { defineModel, field, pipe, validate, persist } from '../../core/index.js';
-import { createDefaultWorkspace } from '../../workspace/provisioning.js';
+import { runUserCreatedHooks } from '../../core/pipeline.js';
 import { setPassword } from '../pipeline.js';
 
 /**
@@ -23,9 +23,10 @@ export const User = defineModel('users', {
   operations: {
     // admin-driven creation via generic `POST /api/users` — implicitly gated like any other model
     // (see create-router.ts). Self-signup goes through better-auth's `/api/auth/sign-up/email`
-    // instead, which provisions the same default workspace from a `databaseHooks.user.create`
-    // hook (src/auth/better-auth.ts).
-    create: pipe(validate, persist, createDefaultWorkspace),
+    // instead, which fires the same `userCreated` hook (plugins' `onUserCreated`) from a
+    // `databaseHooks.user.create` hook (src/auth/better-auth.ts). Post-commit: a plugin's hook
+    // failing can't roll back the user itself.
+    create: pipe(validate, persist, runUserCreatedHooks),
     setPassword: {
       pipeline: setPassword,
       description: "Set this user's sign-in password (creates their email/password credential if they have none).",
