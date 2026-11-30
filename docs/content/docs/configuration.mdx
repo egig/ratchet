@@ -1,0 +1,186 @@
+---
+title: Configuration
+description: Every option `ratchet.config.ts` accepts, with its type, default, and when it takes effect.
+---
+
+`ratchet.config.ts` sits at the project root. Every `ratchet` command reads it from the current
+directory, so run the CLI from the folder that holds it. The file default-exports a
+`defineConfig(...)` call. `defineConfig` returns its argument unchanged; it exists to type-check the
+object.
+
+```ts
+import { defineConfig } from '@egig/ratchet/core';
+
+export default defineConfig({
+  db: { driver: 'sqlite', url: process.env.DATABASE_URL ?? 'file:./local.db' },
+  modelsDir: 'models',
+  generatedDir: '.ratchet',
+  migrationsDir: 'migrations',
+});
+```
+
+Only `db` is required. Directory paths are relative to the project root.
+
+The config module is bundled into every server entry: the generated `.ratchet/app.ts` imports it,
+and `ratchet build` bundles it into `dist/server.js`. Code in the file, such as `process.env` reads,
+therefore runs when the server starts, not when you build. Keep secrets in environment variables.
+
+## Options
+
+| Option | Type | Default |
+| --- | --- | --- |
+| [`db`](#db) | `DbConfig` | required |
+| [`storage`](#storage) | `StorageConfig` | local files under `<generatedDir>/storage` |
+| [`auth`](#auth) | better-auth options | email/password sign-in |
+| [`plugins`](#plugins) | `RatchetPlugin[]` | `[]` |
+| [`modelsDir`](#modelsdir) | `string` | `'models'` |
+| [`generatedDir`](#generateddir) | `string` | `'.ratchet'` |
+| [`migrationsDir`](#migrationsdir) | `string` | `'migrations'` |
+| [`routesDir`](#routesdir) | `string` | `'routes'` |
+| [`publicDir`](#publicdir) | `string` | `'public'` |
+| [`consolePath`](#consolepath) | `string` | `'/console'` |
+| [`brand`](#brand) | `{ name?, logoUrl? }` | "Ratchet console", no logo |
+| [`env`](#env) | `'development' \| 'production'` | from `NODE_ENV` |
+
+### `db`
+
+Picks the database driver and how to connect. See [Database](/docs/database) for how to switch
+drivers.
+
+```ts
+// SQLite through libsql: a local file or a hosted Turso database
+db: { driver: 'sqlite', url: 'file:./local.db' }
+db: { driver: 'sqlite', url: 'libsql://my-db.turso.io', authToken: process.env.DATABASE_AUTH_TOKEN }
+
+// Postgres
+db: { driver: 'postgres', connectionString: process.env.DATABASE_URL! }
+```
+
+| Field | Driver | Notes |
+| --- | --- | --- |
+| `driver` | both | `'sqlite'` or `'postgres'`. |
+| `url` | `sqlite` | `file:./local.db`, `file:/abs/path.db`, `:memory:`, or `libsql://…`. A path with no scheme gets `file:` prepended. |
+| `authToken` | `sqlite` | Only used for a remote `libsql://` URL. |
+| `connectionString` | `postgres` | A standard `postgres://` URL. |
+
+A bare `{ connectionString }` with no `driver` is still accepted and means Postgres. This is the
+shape configs used before SQLite support.
+
+### `storage`
+
+The backend that holds the bytes of [`field.file`](/docs/models#files--images) uploads. Omit it to
+store files on the local disk under `<generatedDir>/storage`.
+
+```ts
+storage: { driver: 's3', bucket: process.env.S3_BUCKET!, region: 'us-east-1' }
+```
+
+| `driver` | Fields |
+| --- | --- |
+| `'local'` | `dir?`: defaults to `<generatedDir>/storage`. |
+| `'s3'` | `bucket`, `region?`, `endpoint?`, `forcePathStyle?`, `credentials?: { accessKeyId, secretAccessKey }`, `prefix?` |
+| `'gcs'` | `bucket`, `projectId?`, `keyFilename?`, `credentials?`, `prefix?` |
+| `'azure'` | `connectionString`, `containerName`, `prefix?` |
+
+- For S3-compatible services (R2's S3 API, MinIO, DigitalOcean Spaces, Backblaze B2), set
+  `endpoint` and usually `forcePathStyle: true`. Omit both for AWS S3.
+- `prefix` is prepended to every object key, so several apps or environments can share one bucket.
+- For GCS, omit `keyFilename` and `credentials` to use Application Default Credentials.
+- Each cloud driver needs its own adapter and SDK installed. They are peer dependencies behind
+  `@egig/ratchet/storage/s3`, `/gcs` and `/azure`.
+
+A Cloudflare Worker can't build R2 storage from this config, because the R2 binding only exists
+inside the Worker. Build the `FileStorage` in the Worker entry instead (see [Deploying](/docs/deploy)).
+
+### `auth`
+
+[better-auth's options](https://www.better-auth.com/docs/reference/options), passed through as-is:
+social providers, email verification and password reset callbacks, session lifetimes, rate
+limits, and better-auth plugins. Omit it for email/password sign-in with better-auth's defaults.
+
+```ts
+auth: {
+  socialProviders: {
+    github: {
+      clientId: process.env.GITHUB_CLIENT_ID!,
+      clientSecret: process.env.GITHUB_CLIENT_SECRET!,
+    },
+  },
+}
+```
+
+`database` and `basePath` can't be set; Ratchet supplies them. Ratchet also fixes several other
+options and needs `BETTER_AUTH_SECRET` in production. See
+[Authentication → Configuration](/docs/auth#configuration) for the full list.
+
+### `plugins`
+
+Feature packages to turn on, in mount order. Each plugin adds its own models, API routes and
+console UI.
+
+```ts
+import { automation } from '@egig/ratchet-automation';
+
+plugins: [automation()]
+```
+
+Run `ratchet generate` after adding or removing a plugin. Its models join the schema, so the
+generated migration creates or drops their tables. See [Plugins](/docs/plugins).
+
+### `modelsDir`
+
+The folder `ratchet generate` scans for `*.model.ts` files, recursively. A model's top-level
+subfolder is its Domain: `models/shop/product.model.ts` belongs to the `shop` Domain. See
+[Models](/docs/models).
+
+### `generatedDir`
+
+Where `ratchet generate` writes generated code: the Drizzle schema, validators, registry and
+console wiring. Don't edit or commit it; it is rebuilt on every `generate`. The default local
+`storage` lives here too.
+
+### `migrationsDir`
+
+Where `ratchet generate` writes SQL migration files and where `ratchet migrate` reads them from.
+Commit this folder and review each migration before you apply it.
+
+### `routesDir`
+
+The folder for your public website's React Router routes. The site is mounted at `/` only when
+`<routesDir>/root.tsx` exists. See [Web App](/docs/web).
+
+### `publicDir`
+
+Static files served at the site root, such as `favicon.ico`, `robots.txt` and `/images/…`. They are
+matched before the website's catch-all route.
+
+### `consolePath`
+
+The URL the admin console mounts at.
+
+- It must start with `/` and has no trailing slash.
+- It can't be `/api` or any path under `/api/`.
+- `'/'` makes the console the app's fallback route. `/api` and `/api/auth` still take precedence.
+
+The path is compiled into the console bundle, so run `ratchet build` again (or restart
+`ratchet dev`) after you change it. See [Console](/docs/console).
+
+### `brand`
+
+Replaces the "Ratchet console" heading in the console sidebar and header. Both fields are optional.
+
+```ts
+brand: { name: 'Acme Admin', logoUrl: 'https://acme.example/logo.svg' }
+```
+
+`logoUrl` must be an absolute URL or a `data:` URL. The console bundle has no asset pipeline for
+local file paths. Like `consolePath`, `brand` is compiled into the bundle, so it needs a rebuild.
+
+### `env`
+
+`'development'` or `'production'`. Defaults to `'production'` when `NODE_ENV=production`, otherwise
+`'development'`.
+
+In production, the one-time root admin setup (`/api/auth/setup` and the console's `/setup` screen)
+returns 404, so it never reveals whether an admin exists. Create the first admin with
+[`ratchet create-admin`](/docs/cli#ratchet-create-admin) instead.

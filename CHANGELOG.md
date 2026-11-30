@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Docs: a [Project Structure](https://egig.github.io/ratchet/docs/project-structure) page that walks through every file and folder `ratchet init` scaffolds and which ones you edit.
 - Plugins: list feature packages under `plugins` in `ratchet.config.ts`. A plugin can contribute models, Domains, console forms, API routes (mounted between `/api/auth` and `/api/:model`), a database decorator, first-admin setup hooks, services for other plugins, and console pages and side panels. See [Plugins](https://egig.github.io/ratchet/docs/plugins). Write one with `definePlugin` from the new `@egig/ratchet/plugin`. Ratchet rejects a plugin route prefix that would shadow a model, and a plugin built for another plugin API version.
 - `@egig/ratchet/testing`: `connectTestDb` and `testToolkit` for plugin test suites.
 - `@egig/ratchet/console/client` now also exports the console icons, `apiRequest`, `queryKeys`, `ModalDialog`, the `ConsoleModelMeta` types, and the `ConsolePlugin` contract.
@@ -47,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `ratchet init` creates an empty `migrations/` folder, which is where `ratchet generate` writes SQL. It used to create an unused `drizzle/migrations/` folder.
 - `ratchet dev` regenerated from stale models after an edit. Bun caches ES modules by URL, so re-importing a changed `*.model.ts` inside the long-lived `dev` process returned the old definition, and the new schema was never pushed. Each sync now runs in a fresh process.
 - `ratchet dev` on SQLite rebuilt every table on each sync and failed when a model gained a column (`SQLITE_ERROR: no such column`). The cause was drizzle-kit misreading SQLite `CHECK` constraints; see the **Breaking** entry above.
 - `ratchet dev` treated a failed `drizzle-kit push` as success: push can print a database error and still exit 0. Database errors in push output now fail the sync.
