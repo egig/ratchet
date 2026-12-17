@@ -69,6 +69,24 @@ export function getConsoleOptions(program: Program, model: Model): ConsoleOption
   return program.stateMap(stateKeys.console).get(model) as ConsoleOptions | undefined;
 }
 
+export interface DomainOptions {
+  label?: string;
+  consoleMenu?: { label: string; to: string }[];
+}
+
+/** `undefined` for a model that isn't a `@domainSettings` model. */
+export function getDomainSettings(program: Program, model: Model): DomainOptions | undefined {
+  return program.stateMap(stateKeys.domainSettings).get(model) as DomainOptions | undefined;
+}
+
+/** Every `@domainSettings` model, in source order (file path, then position). */
+export function listDomainSettingsModels(program: Program): Model[] {
+  return [...(program.stateMap(stateKeys.domainSettings).keys() as Iterable<Model>)]
+    .map((model) => ({ model, at: getSourceLocation(model) }))
+    .sort((a, b) => (a.at.file.path === b.at.file.path ? a.at.pos - b.at.pos : a.at.file.path < b.at.file.path ? -1 : 1))
+    .map(({ model }) => model);
+}
+
 export function getApiOptions(program: Program, model: Model): ApiOptions | undefined {
   return program.stateMap(stateKeys.api).get(model) as ApiOptions | undefined;
 }

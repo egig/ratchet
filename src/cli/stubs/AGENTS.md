@@ -30,7 +30,7 @@ bun run seed         # load sample data from seed.ts (dev already does this)
 | `models/**/*.tsp` | one TypeSpec `model` per table: fields, options, and the names of its operations | yes |
 | `models/**/<name>.ts` | next to a `<name>.tsp`: the code behind its operations (create/update rules, buttons) | yes |
 | `models/<folder>/` | the folder name is the console sidebar section (the "Domain") | yes |
-| `models/<folder>/settings.domain.ts` | admin-editable settings for that section (`defineDomain`) | yes |
+| `models/<folder>/settings.tsp` | admin-editable settings for that section (`@domainSettings`) | yes |
 | `routes/**/*.tsx` | public website pages (React Router; file path = URL) | yes |
 | `logic/` | plain TypeScript helpers shared by routes and models | yes |
 | `seed.ts` | sample data, loaded by `dev` and `seed` | yes |
@@ -249,9 +249,9 @@ plugin brings its own tables. Removing a plugin drops them on the next migration
 
 ### Add admin-editable settings
 
-Create `models/<folder>/settings.domain.ts` with `defineDomain('<folder>', { settings: { ... } })`.
-The domain name must match the folder. For a full example, see
-`models/website/settings.domain.ts`.
+Create `models/<folder>/settings.tsp` with an `@domainSettings model <Name> { ... }`. The folder's
+name is the Domain's name; each property is one setting (optional by default for a form, or give it a
+default). For a full example, see `models/website/settings.tsp`.
 
 ## When something breaks
 

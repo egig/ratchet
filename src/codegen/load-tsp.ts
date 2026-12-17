@@ -1,8 +1,9 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { defineModel, type FieldDefinition, type CustomOperationDefinition, type DefineModelConfig, type ModelDefinition, type OperationEntry, type PipelineFn } from '../core/index.js';
+import { defineDomain, defineModel, type FieldDefinition, type CustomOperationDefinition, type DefineModelConfig, type ModelDefinition, type OperationEntry, type PipelineFn } from '../core/index.js';
 import { BUILTIN_OPERATIONS } from '../typespec/index.js';
-import type { ExtractedModel, ExtractedOperation } from './extract-tsp.js';
+import type { DomainDefinition } from '../core/domain.js';
+import type { ExtractedDomain, ExtractedModel, ExtractedOperation } from './extract-tsp.js';
 
 async function loadImplementation(model: ExtractedModel, op: ExtractedOperation): Promise<PipelineFn> {
   const { file, exportName } = op.implementation;
@@ -59,4 +60,9 @@ export async function loadModelDefinition(model: ExtractedModel): Promise<ModelD
   if (model.console !== undefined) config.console = model.console;
   if (model.api !== undefined) config.api = model.api;
   return defineModel(model.name, config);
+}
+
+/** The `DomainDefinition` of an extracted `@domainSettings` model, named after the folder it lives in. */
+export function loadDomainDefinition(name: string, domain: ExtractedDomain): DomainDefinition {
+  return defineDomain(name, { label: domain.label, settings: domain.settings, consoleMenu: domain.consoleMenu });
 }

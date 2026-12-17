@@ -131,6 +131,18 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`'${'operation'}' is a reserved operation name and can't be used for a custom operation.`,
       },
     },
+    'settings-with-table': {
+      severity: 'error',
+      messages: {
+        default: paramMessage`'${'model'}' is both @table and @domainSettings — Domain Settings aren't a table; they live in the shared domain-settings row.`,
+      },
+    },
+    'settings-field-type': {
+      severity: 'error',
+      messages: {
+        default: paramMessage`Domain setting '${'name'}': ${'reason'}`,
+      },
+    },
     'json-schema-format': {
       severity: 'error',
       messages: {
@@ -200,6 +212,7 @@ export const $lib = createTypeSpecLibrary({
     custom: { description: '@custom name' },
     allowWildcard: { description: '@allowWildcard fields' },
     jsonSchema: { description: '@jsonSchema reference of a JSON field' },
+    domainSettings: { description: '@domainSettings options of a Domain Settings model' },
     bind: { description: '@bind reference of an operation' },
     opConsole: { description: '@opConsole options of an operation' },
   },

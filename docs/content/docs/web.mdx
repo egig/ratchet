@@ -137,7 +137,7 @@ There is no built-in `website` domain. `ratchet init` scaffolds `models/website/
   tags/attributes, no scripts, no `javascript:` URLs), so rendering it with
   `dangerouslySetInnerHTML` is safe.
 - **`contact.tsp`** — a `Contact` model for the contact form.
-- **`settings.domain.ts`** — the `website` Domain Settings (`title`, `description`, `siteUrl`,
+- **`settings.tsp`** — the `website` Domain Settings (`title`, `description`, `siteUrl`,
   `noindex`, `favicon`, `ogImage`), read by the routes through `settings.get('website')`.
 
 The scaffolded `routes/$.tsx` is a splat route that looks a published page up by slug:

@@ -4,6 +4,8 @@ import { readExports } from '../typespec/exports.js';
 import {
   getApiOptions,
   getConsoleOptions,
+  getDomainSettings,
+  listDomainSettingsModels,
   getOperationConsole,
   getOperationInterfaces,
   getPropertyMeta,
@@ -204,6 +206,32 @@ function extractOperation(program: Program, iface: Interface, op: Operation): Ex
     implementation,
     implemented,
   };
+}
+
+/** A `@domainSettings` model: the data half of a `DomainDefinition`. The Domain's *name* isn't here —
+ * it is the folder the file lives in (ADR 0001), which only the scanner knows. */
+export interface ExtractedDomain {
+  /** the TypeSpec model's name (`WebsiteSettings`) — what generated code calls the export */
+  exportName: string;
+  sourceFile: string;
+  label?: string;
+  settings: Record<string, FieldDefinition>;
+  consoleMenu?: { label: string; to: string }[];
+}
+
+export function extractDomains(program: Program): ExtractedDomain[] {
+  return listDomainSettingsModels(program).map((model): ExtractedDomain => {
+    const options = getDomainSettings(program, model) ?? {};
+    const settings: Record<string, FieldDefinition> = {};
+    for (const prop of model.properties.values()) settings[prop.name] = fieldFromProperty(program, prop);
+    return {
+      exportName: model.name,
+      sourceFile: sourceFileOf(model),
+      label: options.label,
+      settings,
+      consoleMenu: options.consoleMenu?.map((item) => ({ ...item })),
+    };
+  });
 }
 
 /** Every `@table` model of a compiled, error-free program, in source order. */

@@ -15,15 +15,15 @@ const HINTS: Hint[] = [
   },
   {
     match: /references unknown model '/,
-    hint: "The first argument to field.reference()/manyToMany() is the target's table name (the string passed to defineModel, e.g. 'products'), not its export name.",
+    hint: "A reference's target is a table name (the string in @table, e.g. 'products'). In a .tsp file, type the property as the model itself (categoryId: Category) so the compiler checks it.",
   },
   {
-    match: /duplicate model name '/,
-    hint: 'Rename one of the two defineModel() table names — each must be unique across models/.',
+    match: /duplicate model name '|duplicate-table/,
+    hint: 'Rename one of the two @table names — each must be unique across models/.',
   },
   {
-    match: /must live under 'models\//,
-    hint: 'Move the settings.domain.ts file into the folder named after the Domain.',
+    match: /must live in a subfolder of modelsDir/,
+    hint: "Move the @domainSettings model into a folder under models/ — the folder's name is the Domain's name.",
   },
   {
     match: /both 'required: true' and a 'default'/,

@@ -27,7 +27,7 @@ my-app/
 │       ├── page.tsp
 │       ├── page.ts
 │       ├── contact.tsp
-│       └── settings.domain.ts # Domain Settings for "website"
+│       └── settings.tsp       # Domain Settings for "website"
 │
 ├── routes/                    # public website (React Router, file path = URL)
 │   ├── root.tsx               # the <html> document, header, footer — enables the site
@@ -67,7 +67,7 @@ After `bun run dev` you'll also have `local.db`, the SQLite database file (git-i
 | `models/**/*.tsp` | model declarations (TypeSpec); drive the table, validators, REST API, and console screens | yes |
 | `models/**/<name>.ts` | the pipelines a `<name>.tsp` binds its operations to | yes |
 | `models/<folder>/` | the folder name is the model's Domain (console sidebar section) | yes |
-| `models/<folder>/settings.domain.ts` | `defineDomain(...)`: console-editable settings for that Domain | yes |
+| `models/<folder>/settings.tsp` | `@domainSettings`: console-editable settings for that Domain | yes |
 | `routes/**/*.tsx` | the public site; mounted only when `routes/root.tsx` exists | yes |
 | `logic/` | helpers with no framework convention — anything routes or pipelines share | yes |
 | `public/` | static assets, served before the site's routes | yes |
@@ -90,9 +90,9 @@ A model's **Domain** comes from its top-level subfolder: `models/shop/product.ts
 like `example.tsp`, has no Domain. Deeper nesting doesn't create sub-Domains —
 `models/shop/catalog/x.tsp` is still `shop`.
 
-A `*.domain.ts` file (the scaffold names it `settings.domain.ts`) next to a Domain's models declares its **Domain Settings**: values
+A `@domainSettings` model (the scaffold's is `settings.tsp`) next to a Domain's models declares its **Domain Settings**: values
 stored in the database, edited in the console, and read at request time. The scaffold's
-`models/website/settings.domain.ts` holds the site title, description, public URL, favicon, and
+`models/website/settings.tsp` holds the site title, description, public URL, favicon, and
 social image that `routes/` reads through `getWebContext(context).settings.get('website')`.
 
 The scaffold ships two Domains:

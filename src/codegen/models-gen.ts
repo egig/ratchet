@@ -1,5 +1,6 @@
 import { relativeImportSpecifier } from './paths.js';
 import type { ExtractedModel } from './extract-tsp.js';
+import type { ScannedDomain } from './scan-domains.js';
 import type { ScannedModel } from './scan.js';
 
 /** The generated module that holds every TypeSpec-declared model, as imported by `registry.ts` and
@@ -48,6 +49,13 @@ function modelSource(
   return `export const ${model.exportName} = defineModel(${JSON.stringify(model.name)}, {\n${entries.join('\n')}\n});`;
 }
 
+function domainSource(domain: { name: string; exportName: string; label?: string; settings: object; consoleMenu?: object[] }): string {
+  const entries = [`  settings: ${literal(domain.settings, '  ')},`];
+  if (domain.label !== undefined) entries.unshift(`  label: ${JSON.stringify(domain.label)},`);
+  if (domain.consoleMenu !== undefined) entries.push(`  consoleMenu: ${literal(domain.consoleMenu, '  ')},`);
+  return `export const ${domain.exportName} = defineDomain(${JSON.stringify(domain.name)}, {\n${entries.join('\n')}\n});`;
+}
+
 /**
  * `.ratchet/models.ts` — a `defineModel` call per `.tsp`-declared model, printed from the extracted
  * declaration. Field definitions are plain JSON (every per-kind default is already applied), so the
@@ -61,7 +69,12 @@ export interface ModelsSourceOptions {
   header?: string;
 }
 
-export function generateModelsSource(scanned: ScannedModel[], generatedDir: string, opts: ModelsSourceOptions = {}): string {
+export function generateModelsSource(
+  scanned: ScannedModel[],
+  generatedDir: string,
+  opts: ModelsSourceOptions = {},
+  scannedDomains: ScannedDomain[] = [],
+): string {
   const models = scanned.flatMap((s) => (s.tsp ? [s.tsp] : []));
   const importsByFile = new Map<string, string[]>();
   const aliasOf = (model: ExtractedModel) => (op: ExtractedModel['operations'][number]) => `${model.exportName}_${op.name}`;
@@ -81,11 +94,14 @@ export function generateModelsSource(scanned: ScannedModel[], generatedDir: stri
     }
   }
 
-  const lines = [`import { defineModel } from '${opts.coreSpecifier ?? '@egig/ratchet/core'}';`];
+  const domains = scannedDomains.flatMap((d) => (d.tsp ? [{ name: d.domain.name, ...d.tsp }] : []));
+  const imports = domains.length > 0 ? 'defineDomain, defineModel' : 'defineModel';
+  const lines = [`import { ${imports} } from '${opts.coreSpecifier ?? '@egig/ratchet/core'}';`];
   for (const [file, specifiers] of [...importsByFile].sort(([a], [b]) => (a < b ? -1 : 1))) {
     lines.push(`import { ${specifiers.join(', ')} } from '${relativeImportSpecifier(generatedDir, file)}';`);
   }
   lines.push('');
   for (const model of models) lines.push(modelSource(model, aliasOf(model), schemaAliasOf(model)), '');
+  for (const domain of domains) lines.push(domainSource(domain), '');
   return (opts.header ?? HEADER) + lines.join('\n');
 }

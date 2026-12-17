@@ -40,6 +40,17 @@ describe("the scaffold's TypeSpec models", () => {
     expect(byName.examples.console?.domain).toBeUndefined();
   });
 
+  test("the scaffold's website Domain Settings match what settings.domain.ts declared", async () => {
+    const project = scaffold();
+    await generate({ modelsDir: path.join(project, 'models'), generatedDir: path.join(project, '.ratchet') });
+    const { WebsiteSettings } = (await import(path.join(project, '.ratchet/domains.ts'))) as Record<string, any>;
+    expect(WebsiteSettings.name).toBe('website');
+    expect(Object.keys(WebsiteSettings.settingFields)).toEqual(['title', 'description', 'siteUrl', 'noindex', 'favicon', 'ogImage']);
+    expect(WebsiteSettings.settingFields.title).toMatchObject({ kind: 'string', maxLength: 255, displayText: 'Site title', required: false });
+    expect(WebsiteSettings.settingFields.noindex).toMatchObject({ kind: 'boolean', default: false });
+    expect(WebsiteSettings.settingFields.favicon).toMatchObject({ kind: 'file', public: true, preview: 'image', maxSize: 2097152 });
+  });
+
   test('operations are bound to the functions in the sibling .ts files', async () => {
     const project = scaffold();
     await generate({ modelsDir: path.join(project, 'models'), generatedDir: path.join(project, '.ratchet') });

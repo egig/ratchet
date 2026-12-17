@@ -1,6 +1,6 @@
 import type { DecoratorContext, Interface, Model, ModelProperty, Operation, Type } from '@typespec/compiler';
 import { stateKeys } from './lib.js';
-import type { ApiOptions, ConsoleOptions, FileOptions, OperationConsole } from './accessors.js';
+import type { DomainOptions, ApiOptions, ConsoleOptions, FileOptions, OperationConsole } from './accessors.js';
 
 type StateKey = (typeof stateKeys)[keyof typeof stateKeys];
 
@@ -18,6 +18,8 @@ export const decorators = {
   table: (ctx: DecoratorContext, target: Model, name: string) => store(ctx, stateKeys.table, target, name),
   external: (ctx: DecoratorContext, target: Model) => store(ctx, stateKeys.external, target, true),
   console: (ctx: DecoratorContext, target: Model, options: ConsoleOptions) => store(ctx, stateKeys.console, target, options),
+  domainSettings: (ctx: DecoratorContext, target: Model, options?: DomainOptions) =>
+    store(ctx, stateKeys.domainSettings, target, options ?? {}),
   api: (ctx: DecoratorContext, target: Model, options: ApiOptions) => store(ctx, stateKeys.api, target, options),
 
   unique: (ctx: DecoratorContext, target: ModelProperty) => store(ctx, stateKeys.unique, target, true),

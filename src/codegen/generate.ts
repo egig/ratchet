@@ -1,9 +1,9 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { assertNoDuplicateNames, assertNoLegacyModelFiles, assertReferencesResolve } from './scan.js';
-import { scanTspModels } from './scan-tsp.js';
+import { scanTsp } from './scan-tsp.js';
 import { generateModelsSource } from './models-gen.js';
-import { assertDomainMatchesFolder, assertNoDuplicateDomainNames, scanDomains } from './scan-domains.js';
+import { assertDomainMatchesFolder, assertNoDuplicateDomainNames, assertNoLegacyDomainFiles } from './scan-domains.js';
 import { assertFormModelsResolve, assertNoDuplicateFormModels, scanForms } from './scan-forms.js';
 import { assertFieldInputsResolve, assertNoDuplicateFieldInputs, scanFieldInputs } from './scan-field-inputs.js';
 import { BUILTIN_DOMAINS, BUILTIN_FORMS, BUILTIN_MODELS, pluginScanEntries } from './builtins.js';
@@ -54,11 +54,13 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
   const fromPlugins = pluginScanEntries(plugins);
 
   await assertNoLegacyModelFiles(opts.modelsDir);
-  const scanned = [...BUILTIN_MODELS, ...fromPlugins.models, ...(await scanTspModels(opts.modelsDir))];
+  await assertNoLegacyDomainFiles(opts.modelsDir);
+  const fromTsp = await scanTsp(opts.modelsDir);
+  const scanned = [...BUILTIN_MODELS, ...fromPlugins.models, ...fromTsp.models];
   assertNoDuplicateNames(scanned);
   assertReferencesResolve(scanned);
 
-  const scannedDomains = [...BUILTIN_DOMAINS, ...fromPlugins.domains, ...(await scanDomains(opts.modelsDir))];
+  const scannedDomains = [...BUILTIN_DOMAINS, ...fromPlugins.domains, ...fromTsp.domains];
   assertNoDuplicateDomainNames(scannedDomains);
   assertDomainMatchesFolder(opts.modelsDir, scannedDomains);
 
@@ -81,7 +83,7 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
 
   await mkdir(opts.generatedDir, { recursive: true });
 
-  const modelsSrc = generateModelsSource(scanned, opts.generatedDir);
+  const modelsSrc = generateModelsSource(scanned, opts.generatedDir, {}, scannedDomains);
   const schemaSrc = generateSchemaSource(scanned, opts.dialect ?? 'postgres');
   const validatorsSrc = generateValidatorsSource(scanned, opts.generatedDir);
   const registrySrc = generateRegistrySource(scanned, opts.generatedDir);

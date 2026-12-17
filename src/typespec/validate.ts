@@ -6,6 +6,7 @@ import {
   getOperationConsole,
   getPropertyMeta,
   getTable,
+  listDomainSettingsModels,
   listOperationInterfaces,
   listTableModels,
 } from './accessors.js';
@@ -261,6 +262,24 @@ function validateField(program: Program, model: Model, prop: ModelProperty, tree
   }
 }
 
+/** A Domain's settings are scalar values read back by name — no relations, no JSON. */
+function validateDomainSettings(program: Program, model: Model): void {
+  if (getTable(program, model) !== undefined) {
+    reportDiagnostic(program, { code: 'settings-with-table', format: { model: model.name }, target: model });
+  }
+  for (const prop of model.properties.values()) {
+    const label = propertyLabel(model, prop);
+    const kind = validateStorableType(program, label, prop, false);
+    if (kind.kind === 'reference') {
+      reportDiagnostic(program, {
+        code: 'settings-field-type',
+        format: { name: label, reason: 'a relation to another model can\'t be a setting — store its id as a string if you must.' },
+        target: prop,
+      });
+    }
+  }
+}
+
 function validateModelOptions(program: Program, model: Model): void {
   const keys = modelKeys(model);
   const displayField = getConsoleOptions(program, model)?.displayField;
@@ -383,5 +402,6 @@ export function validateProgram(program: Program): void {
     for (const prop of model.properties.values()) validateField(program, model, prop, treeSeen, exportsCache);
     validateModelOptions(program, model);
   }
+  for (const model of listDomainSettingsModels(program)) validateDomainSettings(program, model);
   validateOperations(program, exportsCache);
 }

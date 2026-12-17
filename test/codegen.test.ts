@@ -177,15 +177,12 @@ describe('generate() against a self-contained model fixture', () => {
     expect(schemaSrc).toContain("pgTable('ratchet_domain_settings'");
   });
 
-  it('emits Domain Settings (a *.domain.ts under a matching modelsDir subdirectory) to domains.ts', async () => {
+  it('emits Domain Settings (a @domainSettings model in a modelsDir subfolder) to domains.ts, named after the folder', async () => {
     const domainModelsDir = await writeModelsDir({
-      'auth/settings.domain.ts': `
-        import { defineDomain, field } from '${CORE_IMPORT}';
-        export const AuthSettings = defineDomain('auth', {
-          label: 'Authentication',
-          settings: { sessionTtlDays: field.integer({ default: 7 }) },
-        });
-      `,
+      'auth/settings.tsp': tsp(`
+        @domainSettings(#{ label: "Authentication", consoleMenu: #[#{ label: "Sessions", to: "/sessions" }] })
+        model AuthSettings { sessionTtlDays: int32 = 7; }
+      `),
     });
     try {
       const { domainCount } = await generate({ modelsDir: domainModelsDir, generatedDir });
@@ -195,24 +192,58 @@ describe('generate() against a self-contained model fixture', () => {
         fs.readFile(path.join(generatedDir, 'domains.ts'), 'utf8'),
       );
       expect(domainsSrc).toContain('export { AuthSettings }');
+      const modelsSrc = await import('node:fs/promises').then((fs) => fs.readFile(path.join(generatedDir, 'models.ts'), 'utf8'));
+      expect(modelsSrc).toContain('export const AuthSettings = defineDomain("auth"');
+      expect(modelsSrc).toContain('"label": "Authentication"'.replace('"label"', 'label')); // printed as a defineDomain option
+      expect(modelsSrc).toContain('"to": "/sessions"');
+      expect(modelsSrc).toContain('"sessionTtlDays"');
     } finally {
       await rm(domainModelsDir, { recursive: true, force: true });
     }
   });
 
-  it("rejects Domain Settings declared under a folder that doesn't match their own domain name", async () => {
-    const badDomainModelsDir = await writeModelsDir({
-      'billing/settings.domain.ts': `
-        import { defineDomain, field } from '${CORE_IMPORT}';
-        export const AuthSettings = defineDomain('auth', { settings: { x: field.boolean() } });
-      `,
+  it("rejects Domain Settings at the root of modelsDir — the folder is the Domain's name", async () => {
+    const rootDir = await writeModelsDir({ 'settings.tsp': tsp(`@domainSettings model Loose { x?: string; }`) });
+    try {
+      await expect(generate({ modelsDir: rootDir, generatedDir })).rejects.toThrow(/must live in a subfolder of modelsDir/);
+    } finally {
+      await rm(rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a legacy *.domain.ts file, naming it', async () => {
+    const legacyDir = await writeModelsDir({ 'auth/settings.domain.ts': 'export {};' });
+    try {
+      await expect(generate({ modelsDir: legacyDir, generatedDir })).rejects.toThrow(/no longer scanned[\s\S]*settings\.domain\.ts/);
+    } finally {
+      await rm(legacyDir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects two Domain Settings models in one folder', async () => {
+    const dupDir = await writeModelsDir({
+      'auth/a.tsp': tsp(`@domainSettings model A { x?: string; }`),
+      'auth/b.tsp': tsp(`@domainSettings model B { y?: string; }`),
     });
     try {
-      await expect(generate({ modelsDir: badDomainModelsDir, generatedDir })).rejects.toThrow(
-        /must live under 'models\/auth\/'/,
-      );
+      await expect(generate({ modelsDir: dupDir, generatedDir })).rejects.toThrow(/duplicate Domain declaration for 'auth'/);
     } finally {
-      await rm(badDomainModelsDir, { recursive: true, force: true });
+      await rm(dupDir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a settings model that is also a table, or has a relation or JSON setting', async () => {
+    for (const [body, pattern] of [
+      [`@table("t") @domainSettings model S { x?: string; }`, /settings-with-table/],
+      [`@table("u") model U { n: string; }\n@domainSettings model S { owner?: U; }`, /relation to another model/],
+      [`@domainSettings model S { blob?: JsonObject; }`, /unsupported-type|Record/],
+    ] as const) {
+      const bad = await writeModelsDir({ 'x/s.tsp': tsp(body) });
+      try {
+        await expect(generate({ modelsDir: bad, generatedDir })).rejects.toThrow(pattern);
+      } finally {
+        await rm(bad, { recursive: true, force: true });
+      }
     }
   });
 

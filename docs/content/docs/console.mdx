@@ -54,7 +54,7 @@ The console SPA discovers models and renders CRUD views from a small metadata AP
 | `GET` | `${consolePath}/meta/domains/:name/settings` | one Domain's current settings values |
 | `PATCH` | `${consolePath}/meta/domains/:name/settings` | update one Domain's settings values |
 
-All require an authenticated session (see [Auth](/docs/auth)) and are driven by each model's `fields`/`console` options or a Domain's `defineDomain()` — there's no separate console schema to maintain.
+All require an authenticated session (see [Auth](/docs/auth)) and are driven by each model's `fields`/`console` options or a Domain's `@domainSettings` — there's no separate console schema to maintain.
 
 ## Controlling what shows up
 
@@ -96,7 +96,7 @@ A **Domain** groups related models — declare a model inside a top-level subdir
 models/
   auth/
     user.tsp            # domain: 'auth'
-    settings.domain.ts  # this Domain's settings, below
+    settings.tsp        # this Domain's settings, below
   billing/
     invoice.tsp         # domain: 'billing'
   customer.tsp          # no domain — declared at modelsDir's root
@@ -106,35 +106,36 @@ The console sidebar groups a Domain's models under one labeled section, instead 
 
 ### Domains
 
-A Domain can also declare a display label, typed, DB-backed, console-editable settings, and extra console sidebar links, with `defineDomain()`. Add a `*.domain.ts` file under the same subdirectory as the Domain's models:
+A Domain can also declare a display label, typed, DB-backed, console-editable settings, and extra console sidebar links, with `@domainSettings`. Add a `.tsp` file under the same subfolder as the Domain's models — the **folder's name is the Domain's name**, so there is nothing to keep in sync:
 
-```ts
-// models/auth/settings.domain.ts
-import { defineDomain, field } from '@egig/ratchet/core';
+```tsp
+// models/auth/settings.tsp
+import "@egig/ratchet";
+using Ratchet;
 
-export const AuthSettings = defineDomain('auth', {
-  label: 'Authentication',           // settings-page heading; defaults to a capitalized domain name
-  settings: {
-    sessionTtlDays: field.integer({ default: 7 }),
-    requireMfa: field.boolean({ default: false }),
-  },
-  consoleMenu: [
+@domainSettings(#{
+  label: "Authentication",   // settings-page heading; defaults to a capitalized domain name
+  consoleMenu: #[
     // extra sidebar links rendered above this Domain's models — for a page with no model of its
     // own to derive a link from.
-    { label: 'Audit log', to: '/auth/audit-log' },
+    #{ label: "Audit log", to: "/auth/audit-log" },
   ],
-});
+})
+model AuthSettings {
+  sessionTtlDays: int32 = 7;
+  requireMfa: boolean = false;
+}
 ```
 
-The `name` argument (`'auth'` above) must match the folder it's declared in (`ratchet generate` rejects a mismatch). `settings` and `consoleMenu` are both optional — declare either, both, or (rarely) neither.
+The model is a bag of fields, not a table: it can't also be `@table`, and its properties are scalar settings (strings, numbers, booleans, dates, enums, `File`) — no relations and no JSON. A property with `?` or a default is optional, as in a model. `@domainSettings` can't go at the root of `modelsDir` (no folder, no Domain), and a Domain has at most one. The options are optional — `@domainSettings` alone declares settings with the default label and no menu. A Domain that only needs a `consoleMenu` can use an empty model.
 
-The sidebar shows one "Settings" link (only once at least one Domain declares `settings`) opening `${consolePath}/settings`, a single page that tabs across every Domain that has settings — `${consolePath}/settings/:domain` selects a tab directly, and `/settings` itself redirects to the first one. Each tab is a form generated from that Domain's `settings` the same way a model's form is.
+The sidebar shows one "Settings" link (only once at least one Domain declares `settings`) opening `${consolePath}/settings`, a single page that tabs across every Domain that has settings — `${consolePath}/settings/:domain` selects a tab directly, and `/settings` itself redirects to the first one. Each tab is a form generated from that Domain's settings the same way a model's form is.
 
 Read a Domain's current settings from a pipeline function:
 
 ```ts
 import { getDomainSettings } from '@egig/ratchet/core';
-import { AuthSettings } from '../models/auth/settings.domain.js';
+import { AuthSettings } from '../.ratchet/domains.js';
 
 const settings = await getDomainSettings(ctx.db, AuthSettings); // { sessionTtlDays, requireMfa }
 ```

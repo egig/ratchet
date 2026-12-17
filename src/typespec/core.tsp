@@ -60,6 +60,20 @@ model ApiOptions {
   public?: boolean;
 }
 
+model ConsoleMenuItem {
+  /** Link text in the sidebar. */
+  label: string;
+  /** Route path the link points to, e.g. "/chat". */
+  to: string;
+}
+
+model DomainOptions {
+  /** Section/settings-page heading; defaults to the capitalized Domain name. */
+  label?: string;
+  /** Extra sidebar links above the Domain's models. */
+  consoleMenu?: ConsoleMenuItem[];
+}
+
 model FileOptions {
   /** Comma-separated mime patterns, checked against the sniffed bytes of an upload. */
   accept?: string;
@@ -97,6 +111,12 @@ extern dec table(target: Reflection.Model, name: valueof string);
 extern dec external(target: Reflection.Model);
 extern dec console(target: Reflection.Model, options: valueof ConsoleOptions);
 extern dec api(target: Reflection.Model, options: valueof ApiOptions);
+/**
+ * Declares the Domain Settings of the folder this file lives in (`models/website/settings.tsp` →
+ * the `website` Domain): typed, DB-backed values edited in the console and read by pipelines at
+ * request time. The model is a bag of fields, not a table — never `@table`. At most one per Domain.
+ */
+extern dec domainSettings(target: Reflection.Model, options?: valueof DomainOptions);
 
 // ─── Field decorators ───────────────────────────────────────────────────────────
 

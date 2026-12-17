@@ -1,24 +1,25 @@
 import path from 'node:path';
 import { compileTspDir } from './compile-tsp.js';
 import { folderDomainOf } from './domain-path.js';
-import { extractModels } from './extract-tsp.js';
-import { loadModelDefinition } from './load-tsp.js';
+import { extractDomains, extractModels } from './extract-tsp.js';
+import { loadDomainDefinition, loadModelDefinition } from './load-tsp.js';
 import type { ScannedModel } from './scan.js';
+import type { ScannedDomain } from './scan-domains.js';
 
 /**
- * Scans an app's models: compiles `modelsDir`'s `.tsp` files, extracts each
- * `@table` model, loads its operation implementations, and returns the same `ScannedModel` shape
- * the rest of codegen already consumes (`filePath` is the `.tsp` file; `exportName` the TypeSpec
- * model's name). Like `scanDomains` it doesn't check cross-model rules — `generate()` runs
- * `assertNoDuplicateNames`/`assertReferencesResolve` against the merged list.
+ * Compiles `modelsDir`'s `.tsp` files once and returns what they declare in the shapes the rest of
+ * codegen consumes: each `@table` model as a `ScannedModel` (operations loaded), each
+ * `@domainSettings` model as a `ScannedDomain`. `filePath` is the `.tsp` file; `exportName` the
+ * TypeSpec model's name. Cross-model rules (unique names, resolvable references, a Domain matching
+ * its folder) are checked by `generate()` against the merged lists, not here.
  */
-export async function scanTspModels(modelsDir: string): Promise<ScannedModel[]> {
+export async function scanTsp(modelsDir: string): Promise<{ models: ScannedModel[]; domains: ScannedDomain[] }> {
   const program = await compileTspDir(modelsDir);
-  if (!program) return [];
+  if (!program) return { models: [], domains: [] };
 
-  const scanned: ScannedModel[] = [];
+  const models: ScannedModel[] = [];
   for (const extracted of extractModels(program)) {
-    scanned.push({
+    models.push({
       filePath: extracted.sourceFile,
       exportName: extracted.exportName,
       model: await loadModelDefinition(extracted),
@@ -26,5 +27,21 @@ export async function scanTspModels(modelsDir: string): Promise<ScannedModel[]> 
       tsp: extracted,
     });
   }
-  return scanned;
+
+  const domains: ScannedDomain[] = [];
+  for (const extracted of extractDomains(program)) {
+    // a Domain *is* its folder (ADR 0001), so settings at the root of modelsDir belong to nothing
+    const name = folderDomainOf(modelsDir, path.dirname(extracted.sourceFile));
+    if (name === undefined) {
+      throw new Error(
+        `Domain Settings '${extracted.exportName}' (${path.relative(process.cwd(), extracted.sourceFile)}) must live in a subfolder of modelsDir — the folder's name is the Domain's name.`,
+      );
+    }
+    domains.push({ filePath: extracted.sourceFile, exportName: extracted.exportName, domain: loadDomainDefinition(name, extracted), tsp: extracted });
+  }
+  return { models, domains };
+}
+
+export async function scanTspModels(modelsDir: string): Promise<ScannedModel[]> {
+  return (await scanTsp(modelsDir)).models;
 }
