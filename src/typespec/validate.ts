@@ -1,4 +1,4 @@
-import { getTypeName, type Interface, type Model, type ModelProperty, type Operation, type Program, type Value } from '@typespec/compiler';
+import { getSourceLocation, getTypeName, type Interface, type Model, type ModelProperty, type Operation, type Program, type Value } from '@typespec/compiler';
 import {
   getApiOptions,
   getConsoleOptions,
@@ -9,7 +9,7 @@ import {
   listOperationInterfaces,
   listTableModels,
 } from './accessors.js';
-import { BUILTIN_OPERATIONS, ExportsCache, parseBindRef, RESERVED_OPERATION_NAMES, resolveBinding } from './binding.js';
+import { BUILTIN_OPERATIONS, ExportsCache, parseBindRef, RESERVED_OPERATION_NAMES, resolveBinding, resolveJsonSchemaRef } from './binding.js';
 import { classifyType, type TypeKind } from './field-kind.js';
 import { reportDiagnostic } from './lib.js';
 import { getBindRef } from './accessors.js';
@@ -74,6 +74,8 @@ function defaultProblem(kind: TypeKind, value: Value, scale: number | undefined)
     case 'enum':
       if (value.valueKind === 'EnumValue') return undefined;
       return value.valueKind === 'StringValue' && kind.values.includes(value.value) ? undefined : 'must be one of the declared values.';
+    case 'json':
+      return value.valueKind === 'ObjectValue' || value.valueKind === 'ArrayValue' ? undefined : 'must be an object literal such as #{}.';
     default:
       return `isn't supported for a ${kind.kind} field.`;
   }
@@ -85,7 +87,7 @@ function validateStorableType(program: Program, label: string, prop: ModelProper
   const kind = classifyType(program, prop.type);
   const meta = getPropertyMeta(program, prop);
 
-  if (kind.kind === 'unsupported' || (!allowRelations && kind.kind === 'many')) {
+  if (kind.kind === 'unsupported' || (!allowRelations && (kind.kind === 'many' || kind.kind === 'json'))) {
     reportDiagnostic(program, {
       code: 'unsupported-type',
       format: { name: label, type: kind.kind === 'unsupported' ? `${getTypeName(prop.type)} (${kind.reason})` : getTypeName(prop.type) },
@@ -123,6 +125,13 @@ function validateStorableType(program: Program, label: string, prop: ModelProper
       target: prop,
     });
   }
+  if (meta.jsonSchema !== undefined && kind.kind !== 'json') {
+    reportDiagnostic(program, {
+      code: 'decorator-target',
+      format: { decorator: 'jsonSchema', name: label, expected: 'a JsonObject (or Record) property', type: getTypeName(prop.type) },
+      target: prop,
+    });
+  }
   if (meta.allowWildcard && kind.kind !== 'modelRef' && kind.kind !== 'actionRef' && kind.kind !== 'fieldRef') {
     reportDiagnostic(program, {
       code: 'decorator-target',
@@ -133,7 +142,24 @@ function validateStorableType(program: Program, label: string, prop: ModelProper
   return kind;
 }
 
-function validateField(program: Program, model: Model, prop: ModelProperty, treeSeen: { key?: string }): void {
+function validateJsonSchemaRef(program: Program, model: Model, prop: ModelProperty, ref: string, exportsCache: ExportsCache): void {
+  const label = propertyLabel(model, prop);
+  const binding = resolveJsonSchemaRef(getSourceLocation(model).file.path, ref);
+  if (!binding) {
+    reportDiagnostic(program, { code: 'json-schema-format', format: { ref }, target: prop });
+    return;
+  }
+  const found = exportsCache.get(binding.file);
+  const file = path.basename(binding.file);
+  if (!found) {
+    const hint = ref.startsWith('#') ? ' (the file next to the .tsp; use "./file.ts#name" to point elsewhere)' : '';
+    reportDiagnostic(program, { code: 'json-schema-missing-file', format: { name: label, file, hint }, target: prop });
+  } else if (!found.names.has(binding.exportName) && !found.hasStarReExport) {
+    reportDiagnostic(program, { code: 'json-schema-missing-export', format: { name: label, file, export: binding.exportName }, target: prop });
+  }
+}
+
+function validateField(program: Program, model: Model, prop: ModelProperty, treeSeen: { key?: string }, exportsCache: ExportsCache): void {
   const label = propertyLabel(model, prop);
   const meta = getPropertyMeta(program, prop);
 
@@ -144,6 +170,7 @@ function validateField(program: Program, model: Model, prop: ModelProperty, tree
 
   const kind = validateStorableType(program, label, prop, true);
   if (kind.kind === 'unsupported') return;
+  if (kind.kind === 'json' && meta.jsonSchema !== undefined) validateJsonSchemaRef(program, model, prop, meta.jsonSchema, exportsCache);
 
   // relations -----------------------------------------------------------------------------------
   if (kind.kind === 'many') {
@@ -350,10 +377,11 @@ function validateOperations(program: Program, exportsCache: ExportsCache): void 
 export function validateProgram(program: Program): void {
   // external models take part in the name check only — a consumer can't declare `users` itself
   validateTableNames(program, listTableModels(program, { includeExternal: true }));
+  const exportsCache = new ExportsCache();
   for (const model of listTableModels(program)) {
     const treeSeen: { key?: string } = {};
-    for (const prop of model.properties.values()) validateField(program, model, prop, treeSeen);
+    for (const prop of model.properties.values()) validateField(program, model, prop, treeSeen, exportsCache);
     validateModelOptions(program, model);
   }
-  validateOperations(program, new ExportsCache());
+  validateOperations(program, exportsCache);
 }

@@ -131,6 +131,24 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`'${'operation'}' is a reserved operation name and can't be used for a custom operation.`,
       },
     },
+    'json-schema-format': {
+      severity: 'error',
+      messages: {
+        default: paramMessage`@jsonSchema("${'ref'}") is malformed — expected "./file.ts#exportName" or "#exportName".`,
+      },
+    },
+    'json-schema-missing-file': {
+      severity: 'error',
+      messages: {
+        default: paramMessage`@jsonSchema on '${'name'}': ${'file'} doesn't exist${'hint'}.`,
+      },
+    },
+    'json-schema-missing-export': {
+      severity: 'error',
+      messages: {
+        default: paramMessage`@jsonSchema on '${'name'}': ${'file'} has no export named '${'export'}'.`,
+      },
+    },
     'bind-format': {
       severity: 'error',
       messages: {
@@ -181,6 +199,7 @@ export const $lib = createTypeSpecLibrary({
     file: { description: '@file options' },
     custom: { description: '@custom name' },
     allowWildcard: { description: '@allowWildcard fields' },
+    jsonSchema: { description: '@jsonSchema reference of a JSON field' },
     bind: { description: '@bind reference of an operation' },
     opConsole: { description: '@opConsole options of an operation' },
   },

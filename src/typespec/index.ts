@@ -20,5 +20,7 @@ export {
   conventionalImplementationFile,
   parseBindRef,
   resolveBinding,
+  resolveJsonSchemaRef,
+  type JsonSchemaBinding,
   type OperationBinding,
 } from './binding.js';

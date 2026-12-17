@@ -290,3 +290,36 @@ describe('scanTspModels', () => {
     await expect(scanTspModels(dir)).rejects.toThrow(/duplicate-table/);
   });
 });
+
+describe('JSON fields', () => {
+  // a temp dir can't resolve `zod`; anything with `safeParse` is what the field stores
+  const SCHEMA = `export const prefsSchema = { safeParse: (v) => ({ success: Object.values(v).every((x) => typeof x === 'boolean') }) };\n`;
+  const MODEL = `
+    @table("things")
+    model Thing {
+      @jsonSchema("#prefsSchema") prefs: JsonObject = #{ dark: true };
+      extra?: JsonObject;
+    }
+  `;
+
+  test('a JsonObject is a json field: default from the literal, schema loaded from the bound export', async () => {
+    const model = await scanOne(MODEL, SCHEMA);
+    const prefs = model.fields.prefs as { kind: string; default: unknown; required: boolean; schema?: { safeParse(v: unknown): { success: boolean } } };
+    expect(prefs.kind).toBe('json');
+    expect(prefs.default).toEqual({ dark: true });
+    expect(prefs.required).toBe(false); // a default means the value is never absent
+    expect(prefs.schema?.safeParse({ a: true }).success).toBe(true);
+    expect(prefs.schema?.safeParse({ a: 'no' }).success).toBe(false);
+    expect((model.fields.extra as { schema?: unknown }).schema).toBeUndefined();
+  });
+
+  test('@jsonSchema must point at an export that exists, in a file that exists', async () => {
+    await expect(scanOne(MODEL, `export const other = 1;\n`)).rejects.toThrow(/json-schema-missing-export|no export named 'prefsSchema'/);
+    await expect(scanOne(MODEL)).rejects.toThrow(/doesn't exist/);
+    await expect(scanOne(`@table("t") model T { @jsonSchema("nope") a?: JsonObject; }`)).rejects.toBeInstanceOf(TspCompileError);
+  });
+
+  test('@jsonSchema on a non-JSON property is rejected', async () => {
+    await expect(scanOne(`@table("t") model T { @jsonSchema("#x") a?: string; }`, `export const x = 1;\n`)).rejects.toThrow(/jsonSchema/);
+  });
+});

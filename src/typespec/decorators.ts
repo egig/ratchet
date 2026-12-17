@@ -36,6 +36,7 @@ export const decorators = {
   file: (ctx: DecoratorContext, target: ModelProperty, options?: FileOptions) =>
     store(ctx, stateKeys.file, target, options ?? {}),
   custom: (ctx: DecoratorContext, target: ModelProperty, name: string) => store(ctx, stateKeys.custom, target, name),
+  jsonSchema: (ctx: DecoratorContext, target: ModelProperty, ref: string) => store(ctx, stateKeys.jsonSchema, target, ref),
   allowWildcard: (ctx: DecoratorContext, target: ModelProperty) => store(ctx, stateKeys.allowWildcard, target, true),
 
   operations: (ctx: DecoratorContext, target: Interface, model: Model) => store(ctx, stateKeys.operations, target, model),

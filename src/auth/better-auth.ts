@@ -73,7 +73,7 @@ export function createRatchetAuth(db: AnyDb, config: AuthConfig = {}, hooks: App
         create: {
           ...userHooks?.create,
           // Self-signup (and social sign-in) fires the same `userCreated` hook an admin-created
-          // user does (`User.operations.create`, user.model.ts).
+          // user does (`User.operations.create`, user.tsp).
           after: async (user, ctx) => {
             await hooks.userCreated?.(user as Record<string, unknown>, db);
             await userHooks?.create?.after?.(user, ctx);

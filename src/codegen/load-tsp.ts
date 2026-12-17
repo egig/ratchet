@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { defineModel, type CustomOperationDefinition, type DefineModelConfig, type ModelDefinition, type OperationEntry, type PipelineFn } from '../core/index.js';
+import { defineModel, type FieldDefinition, type CustomOperationDefinition, type DefineModelConfig, type ModelDefinition, type OperationEntry, type PipelineFn } from '../core/index.js';
 import { BUILTIN_OPERATIONS } from '../typespec/index.js';
 import type { ExtractedModel, ExtractedOperation } from './extract-tsp.js';
 
@@ -46,7 +46,14 @@ export async function loadModelDefinition(model: ExtractedModel): Promise<ModelD
     operations[op.name] = definition;
   }
 
-  const config: DefineModelConfig = { fields: model.fields };
+  const fields = { ...model.fields };
+  for (const [name, binding] of Object.entries(model.jsonSchemas)) {
+    const mod = (await import(pathToFileURL(binding.file).href)) as Record<string, unknown>;
+    const schema = mod[binding.exportName];
+    if (schema === undefined) throw new Error(`model '${model.name}' field '${name}': ${path.relative(process.cwd(), binding.file)} has no export '${binding.exportName}'`);
+    fields[name] = { ...fields[name], schema } as FieldDefinition;
+  }
+  const config: DefineModelConfig = { fields };
   if (model.description !== undefined) config.description = model.description;
   if (Object.keys(operations).length > 0) config.operations = operations;
   if (model.console !== undefined) config.console = model.console;

@@ -12,6 +12,8 @@ export type TypeKind =
   | { kind: 'datetime' }
   | { kind: 'enum'; values: string[] }
   | { kind: 'file' }
+  /** a `JsonObject` / `Record<T>` — a JSON column, optionally checked by an `@jsonSchema` */
+  | { kind: 'json' }
   | { kind: 'modelRef' }
   | { kind: 'actionRef' }
   | { kind: 'fieldRef' }
@@ -96,6 +98,7 @@ export function classifyType(program: Program, type: Type): TypeKind {
         if (element.kind === 'Model' && getTable(program, element) !== undefined) return { kind: 'many', target: element };
         return { kind: 'unsupported', reason: `an array of '${getTypeName(element)}' — only arrays of @table models (relations) are supported` };
       }
+      if (type.indexer && type.indexer.key.name === 'string') return { kind: 'json' };
       if (getTable(program, type) !== undefined) return { kind: 'reference', target: type };
       return { kind: 'unsupported', reason: `model '${type.name || 'anonymous'}' is not a @table model` };
     }

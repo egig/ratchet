@@ -51,6 +51,8 @@ export interface PropertyMeta {
   file?: FileOptions;
   custom?: string;
   allowWildcard: boolean;
+  /** raw `@jsonSchema` reference */
+  jsonSchema?: string;
 }
 
 export function getTable(program: Program, model: Model): string | undefined {
@@ -88,6 +90,7 @@ export function getPropertyMeta(program: Program, prop: ModelProperty): Property
     file: get<FileOptions>(stateKeys.file),
     custom: get<string>(stateKeys.custom),
     allowWildcard: has(stateKeys.allowWildcard),
+    jsonSchema: get<string>(stateKeys.jsonSchema),
   };
 }
 

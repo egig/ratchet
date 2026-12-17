@@ -22,10 +22,22 @@ function operationEntry(model: ExtractedModel, op: ExtractedModel['operations'][
   return `{\n      ${parts.join(',\n      ')},\n    }`;
 }
 
-function modelSource(model: ExtractedModel, aliasOf: (op: ExtractedModel['operations'][number]) => string): string {
+function fieldsSource(model: ExtractedModel, schemaAliasOf: (field: string) => string): string {
+  const entries = Object.entries(model.fields).map(([name, def]) => {
+    const body = model.jsonSchemas[name] ? `{ ...${literal(def, '    ')}, schema: ${schemaAliasOf(name)} }` : literal(def, '    ');
+    return `${JSON.stringify(name)}: ${body}`;
+  });
+  return `{\n    ${entries.join(',\n    ')},\n  }`;
+}
+
+function modelSource(
+  model: ExtractedModel,
+  aliasOf: (op: ExtractedModel['operations'][number]) => string,
+  schemaAliasOf: (field: string) => string,
+): string {
   const entries: string[] = [];
   if (model.description !== undefined) entries.push(`  description: ${JSON.stringify(model.description)},`);
-  entries.push(`  fields: ${literal(model.fields, '  ')},`);
+  entries.push(`  fields: ${fieldsSource(model, schemaAliasOf)},`);
   const implemented = model.operations.filter((op) => op.implemented);
   if (implemented.length > 0) {
     const lines = implemented.map((op) => `    ${JSON.stringify(op.name)}: ${operationEntry(model, op, aliasOf(op))},`);
@@ -42,12 +54,25 @@ function modelSource(model: ExtractedModel, aliasOf: (op: ExtractedModel['operat
  * output is exact rather than a re-derivation; implementations are imported by name from the files
  * the `.tsp` binds them to.
  */
-export function generateModelsSource(scanned: ScannedModel[], generatedDir: string): string {
+export interface ModelsSourceOptions {
+  /** where `defineModel` comes from — `@egig/ratchet/core` for an app, a relative path inside the framework */
+  coreSpecifier?: string;
+  /** replaces the header comment (the framework's own generated models say where to regenerate them) */
+  header?: string;
+}
+
+export function generateModelsSource(scanned: ScannedModel[], generatedDir: string, opts: ModelsSourceOptions = {}): string {
   const models = scanned.flatMap((s) => (s.tsp ? [s.tsp] : []));
   const importsByFile = new Map<string, string[]>();
   const aliasOf = (model: ExtractedModel) => (op: ExtractedModel['operations'][number]) => `${model.exportName}_${op.name}`;
+  const schemaAliasOf = (model: ExtractedModel) => (field: string) => `${model.exportName}_${field}_schema`;
 
   for (const model of models) {
+    for (const [name, schema] of Object.entries(model.jsonSchemas)) {
+      const specifiers = importsByFile.get(schema.file) ?? [];
+      specifiers.push(`${schema.exportName} as ${schemaAliasOf(model)(name)}`);
+      importsByFile.set(schema.file, specifiers);
+    }
     for (const op of model.operations) {
       if (!op.implemented) continue;
       const specifiers = importsByFile.get(op.implementation.file) ?? [];
@@ -56,11 +81,11 @@ export function generateModelsSource(scanned: ScannedModel[], generatedDir: stri
     }
   }
 
-  const lines = [`import { defineModel } from '@egig/ratchet/core';`];
+  const lines = [`import { defineModel } from '${opts.coreSpecifier ?? '@egig/ratchet/core'}';`];
   for (const [file, specifiers] of [...importsByFile].sort(([a], [b]) => (a < b ? -1 : 1))) {
     lines.push(`import { ${specifiers.join(', ')} } from '${relativeImportSpecifier(generatedDir, file)}';`);
   }
   lines.push('');
-  for (const model of models) lines.push(modelSource(model, aliasOf(model)), '');
-  return HEADER + lines.join('\n');
+  for (const model of models) lines.push(modelSource(model, aliasOf(model), schemaAliasOf(model)), '');
+  return (opts.header ?? HEADER) + lines.join('\n');
 }

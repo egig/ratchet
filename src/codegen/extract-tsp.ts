@@ -11,6 +11,8 @@ import {
   listTableModels,
   type OperationBinding,
   resolveBinding,
+  resolveJsonSchemaRef,
+  type JsonSchemaBinding,
 } from '../typespec/index.js';
 import { classifyType } from '../typespec/field-kind.js';
 import { field, type FieldDefinition } from '../core/index.js';
@@ -46,6 +48,9 @@ export interface ExtractedModel {
   sourceFile: string;
   description?: string;
   fields: Record<string, FieldDefinition>;
+  /** JSON fields whose shape a Zod schema checks (`@jsonSchema`) — a *location*, like an operation's
+   * implementation: the schema is code, so it can't ride in the JSON field literal. */
+  jsonSchemas: Record<string, JsonSchemaBinding>;
   console?: ConsoleModelOptions;
   api?: ApiModelOptions;
   operations: ExtractedOperation[];
@@ -83,6 +88,10 @@ function defaultOf(value: Value | undefined, kind: string, scale: number | undef
       return kind === 'decimal' ? decimalString(value.value.toString(), scale ?? 0) : value.value.asNumber();
     case 'EnumValue':
       return value.value.value ?? value.value.name;
+    case 'ObjectValue':
+      return Object.fromEntries([...value.properties.entries()].map(([k, p]) => [k, defaultOf(p.value, 'json', undefined)]));
+    case 'ArrayValue':
+      return value.values.map((v) => defaultOf(v, 'json', undefined));
     default:
       // `validate.ts` rejects every other literal kind before extraction is reached.
       throw new Error(`unsupported default value of kind '${value.valueKind}'`);
@@ -153,6 +162,9 @@ export function fieldFromProperty(program: Program, prop: ModelProperty): FieldD
     case 'fieldRef':
       built = field.fieldRef({ ...common, allowWildcard: meta.allowWildcard });
       break;
+    case 'json':
+      built = field.json(common);
+      break;
     case 'reference':
       built = meta.tree
         ? field.tree(defined({ indexed: meta.indexed || undefined, ...relationOpts }))
@@ -206,12 +218,20 @@ export function extractModels(program: Program): ExtractedModel[] {
     const consoleOptions = getConsoleOptions(program, model);
     const apiOptions = getApiOptions(program, model);
 
+    const jsonSchemas: Record<string, JsonSchemaBinding> = {};
+    for (const prop of model.properties.values()) {
+      const ref = getPropertyMeta(program, prop).jsonSchema;
+      const binding = ref === undefined ? undefined : resolveJsonSchemaRef(sourceFileOf(model), ref);
+      if (binding) jsonSchemas[prop.name] = binding;
+    }
+
     return {
       name: tableOf(program, model),
       exportName: model.name,
       sourceFile: sourceFileOf(model),
       description: getDoc(program, model),
       fields,
+      jsonSchemas,
       console: consoleOptions && defined({ ...consoleOptions }),
       api: apiOptions && defined({ ...apiOptions }),
       operations,

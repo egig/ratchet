@@ -3,7 +3,6 @@ import type { ModelDefinition } from '../core/model.js';
 import { pipe, validate, persist, PipelineError, type PipelineFn } from '../core/pipeline.js';
 import { insertRow, updateRow } from '../core/persistence.js';
 import { hashPassword as hashPasswordValue } from './password.js';
-import { Account } from './models/account.model.js';
 import {
   findCredentialAccountId,
   findSessionByToken,
@@ -34,6 +33,9 @@ export async function writeCredentialPassword(db: AnyDb, userId: string, passwor
     });
   }
   const hash = await hashPasswordValue(password);
+  // imported on use: the generated models import this file's pipelines (user.ts, role.ts), so a
+  // static import here would be a cycle that evaluates their `pipe(...)` calls before this file's exports exist
+  const { Account } = await import('./models/generated.js');
   const existing = await findCredentialAccountId(db, userId);
   if (existing) await updateRow(db, Account, existing, { password: hash });
   else await insertRow(db, Account, { userId, accountId: userId, providerId: 'credential', password: hash }, userId);
@@ -328,7 +330,7 @@ export function validateRolePermissions(
 }
 
 /** Runs `validateRolePermissions` against `ctx.input.permissions` — the pipeline fn behind
- * `Role.operations.create`/`.update` (src/auth/models/role.model.ts). Skips entirely when
+ * `Role.operations.create`/`.update` (src/auth/models/role.tsp). Skips entirely when
  * `permissions` isn't present in `ctx.input` at all (e.g. a `PATCH` that isn't touching it — the
  * tree stays whatever it already was). Requires `ctx.registry` (set by the router — see
  * `OperationContext.registry`). Throws one `VALIDATION_ERROR` if anything failed. */

@@ -71,7 +71,9 @@ async function main(): Promise<void> {
 
   // The TypeSpec library's declaration file — `main.tsp` imports `./index.js` (built above), and the
   // package's `tspMain` points here so `import "@egig/ratchet"` in a `.tsp` file resolves to it.
-  copyFileSync(path.join(ROOT, 'src', 'typespec', 'main.tsp'), path.join(ROOT, 'dist', 'typespec', 'main.tsp'));
+  for (const file of ['main.tsp', 'core.tsp', 'auth.tsp']) {
+    copyFileSync(path.join(ROOT, 'src', 'typespec', file), path.join(ROOT, 'dist', 'typespec', file));
+  }
 
   // The `ratchet init` scaffold — copied verbatim so init.ts resolves `../stubs` from
   // dist/cli/commands/ the same way it does from src/cli/commands/.

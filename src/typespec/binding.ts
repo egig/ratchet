@@ -55,6 +55,23 @@ export function resolveBinding(program: Program, iface: Interface, op: Operation
   };
 }
 
+export interface JsonSchemaBinding {
+  /** absolute path of the file exporting the Zod schema */
+  file: string;
+  exportName: string;
+}
+
+/** `"#permissionsSchema"` (the `.ts` next to the `.tsp`) or `"./role.ts#permissionsSchema"`.
+ * Unlike an operation, the export name can't default to anything, so it is required. */
+export function resolveJsonSchemaRef(tspPath: string, ref: string): JsonSchemaBinding | undefined {
+  const parsed = parseBindRef(ref);
+  if (!parsed?.name) return undefined;
+  return {
+    file: parsed.file ? path.resolve(path.dirname(tspPath), parsed.file) : conventionalImplementationFile(tspPath),
+    exportName: parsed.name,
+  };
+}
+
 /** Per-compile cache so a file implementing five operations is parsed once. */
 export class ExportsCache {
   private readonly cache = new Map<string, ModuleExports | null>();

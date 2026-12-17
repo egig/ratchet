@@ -73,7 +73,7 @@ export interface ActionGrant {
 export type RolePermissions = Record<string, Record<string, ActionGrant>>;
 
 /** Reads one role's entire grant tree off its `permissions` jsonb column (`Role.permissions`,
- * src/auth/models/role.model.ts) — no junction table. Defaults to `{}` (no grants at all) for a
+ * src/auth/models/role.tsp) — no junction table. Defaults to `{}` (no grants at all) for a
  * user with no role. */
 export async function listPermissionsForRole(db: AnyDb, roleId: string): Promise<RolePermissions> {
   const rows = await db.execute(
