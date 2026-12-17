@@ -134,7 +134,7 @@ describe('generate() against a self-contained model fixture', () => {
     );
     for (const name of ['User', 'Role', 'Session']) {
       expect(registrySrc).toContain(`domain: "auth"`);
-      expect(registrySrc).toContain(`export const ${name} = { ..._${name}, console: { ..._${name}.console, domain: "auth" } };`);
+      expect(registrySrc).toContain(`export const ${name}: ModelDefinition = { ..._${name}, console: { ..._${name}.console, domain: "auth" } };`);
     }
     // a flat, non-domain user model (customer.tsp, invoice.tsp) stays a plain re-export.
     expect(registrySrc).toContain('export { Customer } from');

@@ -52,7 +52,7 @@ describe('plugin contract — codegen', () => {
 
     const registry = await read('registry.ts');
     expect(registry).toContain(`import { Gadget as _Gadget } from '@acme/fake';`);
-    expect(registry).toContain(`export const Gadget = { ..._Gadget, console: { ..._Gadget.console, domain: "fake" } };`);
+    expect(registry).toContain(`export const Gadget: ModelDefinition = { ..._Gadget, console: { ..._Gadget.console, domain: "fake" } };`);
     expect(await read('domains.ts')).toContain(`export { FakeDomain } from '@acme/fake';`);
     expect(await read('schema.ts')).toContain("pgTable('gadgets'");
     expect(await read('console-forms.ts')).toContain('@acme/fake/console');
