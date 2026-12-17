@@ -3,7 +3,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const SRC_DIRS = ['core', 'cli', 'codegen', 'router', 'server', 'auth', 'plugin', 'testing', 'web', 'console'];
+const SRC_DIRS = ['core', 'cli', 'codegen', 'router', 'server', 'auth', 'plugin', 'testing', 'web', 'console', 'typespec'];
 
 // `ratchet init`'s scaffold source — a verbatim project tree, not framework code. Kept out of the
 // build's entrypoint walk (its .ts/.tsx must not be transformed) and copied wholesale into dist/.
@@ -68,6 +68,10 @@ async function main(): Promise<void> {
     path.join(ROOT, 'src', 'console', 'client', 'styles.css'),
     path.join(ROOT, 'dist', 'console', 'client', 'styles.css'),
   );
+
+  // The TypeSpec library's declaration file — `main.tsp` imports `./index.js` (built above), and the
+  // package's `tspMain` points here so `import "@egig/ratchet"` in a `.tsp` file resolves to it.
+  copyFileSync(path.join(ROOT, 'src', 'typespec', 'main.tsp'), path.join(ROOT, 'dist', 'typespec', 'main.tsp'));
 
   // The `ratchet init` scaffold — copied verbatim so init.ts resolves `../stubs` from
   // dist/cli/commands/ the same way it does from src/cli/commands/.
