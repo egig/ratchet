@@ -35,6 +35,12 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`decimal field '${'name'}' needs @precision(precision, scale).`,
       },
     },
+    'invalid-default': {
+      severity: 'error',
+      messages: {
+        default: paramMessage`default of '${'name'}' ${'reason'}`,
+      },
+    },
     'precision-target': {
       severity: 'error',
       messages: {

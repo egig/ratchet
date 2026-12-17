@@ -181,6 +181,26 @@ describe('field type rules', () => {
   });
 });
 
+describe('default values', () => {
+  test('literals that round-trip as JSON are accepted', async () => {
+    expect(
+      await errorsOf(`@table("a") model A { s: string = "x"; n: int32 = 3; @precision(10, 2) d: decimal = 1.5; b: boolean = true; e: "x" | "y" = "y"; }`),
+    ).toEqual([]);
+  });
+
+  test('a default that does not fit its field is rejected', async () => {
+    expect(await errorsOf(`@table("a") model A { @precision(10, 2) d: decimal = 1.234; }`)).toEqual([code('invalid-default')]);
+    // a mismatch TypeSpec itself can see (1.5 is not an int32) never reaches our rule
+    expect(await errorsOf(`@table("a") model A { n: int32 = 1.5; }`)).toEqual(['unassignable']);
+  });
+
+  test('kinds that cannot carry a default say so', async () => {
+    expect(await errorsOf(`@table("a") model A { at?: utcDateTime = utcDateTime.fromISO("2020-01-01T00:00:00Z"); }`)).toEqual([
+      code('invalid-default'),
+    ]);
+  });
+});
+
 describe('relation rules', () => {
   test("a reference's key must end in 'Id'", async () => {
     expect(await errorsOf(`@table("c") model C { x: string; } @table("a") model A { owner?: C; }`)).toEqual([code('reference-key-suffix')]);

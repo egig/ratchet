@@ -3,6 +3,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ModelDefinition } from '../core/model.js';
 import { folderDomainOf } from './domain-path.js';
+import type { ExtractedModel } from './extract-tsp.js';
 
 export interface ScannedModel {
   filePath: string;
@@ -16,6 +17,10 @@ export interface ScannedModel {
    * lives in; undefined for a model declared directly under `modelsDir`. Builtins set this
    * explicitly (see builtins.ts) since they aren't reachable by this scan. */
   domain?: string;
+  /** set when the model was declared in a `.tsp` file (`scanTspModels`): the declaration data,
+   * including where each operation's implementation lives — codegen needs those locations to emit
+   * imports, which the loaded `model` alone no longer records. */
+  tsp?: ExtractedModel;
 }
 
 function isModelDefinition(value: unknown): value is ModelDefinition {

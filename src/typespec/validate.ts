@@ -1,4 +1,4 @@
-import { getTypeName, type Interface, type Model, type ModelProperty, type Operation, type Program } from '@typespec/compiler';
+import { getTypeName, type Interface, type Model, type ModelProperty, type Operation, type Program, type Value } from '@typespec/compiler';
 import {
   getApiOptions,
   getConsoleOptions,
@@ -51,6 +51,33 @@ function validateTableNames(program: Program, models: Model[]): void {
   }
 }
 
+/** Why `value` can't be the stored default of a `kind` column, or `undefined` when it can. Only
+ * literals that round-trip as JSON are storable: `defineModel` defaults were always plain values. */
+function defaultProblem(kind: TypeKind, value: Value, scale: number | undefined): string | undefined {
+  switch (kind.kind) {
+    case 'string':
+    case 'text':
+    case 'modelRef':
+    case 'actionRef':
+    case 'fieldRef':
+      return value.valueKind === 'StringValue' ? undefined : 'must be a string literal.';
+    case 'boolean':
+      return value.valueKind === 'BooleanValue' ? undefined : 'must be true or false.';
+    case 'integer':
+      return value.valueKind === 'NumericValue' && Number.isInteger(value.value.asNumber()) ? undefined : 'must be a whole number.';
+    case 'decimal': {
+      if (value.valueKind !== 'NumericValue') return 'must be a number.';
+      const fraction = value.value.toString().split('.')[1] ?? '';
+      return scale !== undefined && fraction.length > scale ? `has more decimal places than the field's scale (${scale}).` : undefined;
+    }
+    case 'enum':
+      if (value.valueKind === 'EnumValue') return undefined;
+      return value.valueKind === 'StringValue' && kind.values.includes(value.value) ? undefined : 'must be one of the declared values.';
+    default:
+      return `isn't supported for a ${kind.kind} field.`;
+  }
+}
+
 /** Checks shared by model fields and operation parameters: is the type storable, and does a decimal
  * carry its @precision. Returns the classification (for callers that need to look further). */
 function validateStorableType(program: Program, label: string, prop: ModelProperty, allowRelations: boolean): TypeKind {
@@ -81,6 +108,11 @@ function validateStorableType(program: Program, label: string, prop: ModelProper
     }
   } else if (kind.kind === 'decimal') {
     reportDiagnostic(program, { code: 'missing-precision', format: { name: label }, target: prop });
+  }
+
+  if (prop.defaultValue !== undefined) {
+    const problem = defaultProblem(kind, prop.defaultValue, meta.precision?.scale);
+    if (problem) reportDiagnostic(program, { code: 'invalid-default', format: { name: label, reason: problem }, target: prop });
   }
 
   if (meta.file && kind.kind !== 'file') {
