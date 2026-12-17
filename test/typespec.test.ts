@@ -137,6 +137,19 @@ describe('a valid declaration', () => {
   });
 });
 
+describe('framework-owned models', () => {
+  test('Auth.User is referenceable, never extracted, and a consumer cannot redeclare its table', async () => {
+    const ok = await compiled(`
+      enum Role { admin, editor }
+      @table("posts") model Post { authorId?: Auth.User; role: Role = Role.admin; }
+    `);
+    expect(ok.diagnostics.map((d) => d.message)).toEqual([]);
+    expect(listTableModels(ok.program).map((m) => getTable(ok.program, m))).toEqual(['posts']);
+    expect(listTableModels(ok.program, { includeExternal: true }).map((m) => getTable(ok.program, m))).toContain('users');
+    expect(await errorsOf(`@table("users") model Mine { x: string; }`)).toEqual([code('duplicate-table')]);
+  });
+});
+
 describe('model rules', () => {
   test('duplicate and malformed table names', async () => {
     expect(await errorsOf(`@table("a") model A { x: string; } @table("a") model B { x: string; }`)).toEqual([code('duplicate-table')]);

@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Models can be declared in TypeSpec: a `models/**/*.tsp` file with `import "@egig/ratchet"; using Ratchet;` declares a table as `@table("posts") model Post { ... }` — fields, `?` for optional, `= value` for defaults, and decorators for `@unique`, `@indexed`, `@precision`, `@tree`, `@manyToMany`, relations to other models by type, and console/API options. Operations are declared in an `@operations(Model) interface` and implemented by the same-named exports of the `.ts` file next to the `.tsp` (override with `@bind("./file.ts#name")`). `ratchet generate` compiles the `.tsp` files — wrong field types, a missing implementation export, an unknown field in `displayField` and similar mistakes are compile errors naming the file and line — and writes `.ratchet/models.ts`, so the running server never loads the TypeSpec compiler. The framework's own tables are referenceable as `Auth.User` and `Auth.Role`. `ratchet dev` now also restarts on `.tsp` and `.ts` changes under `models/`.
+
 ### Changed
+
+- The `ratchet init` scaffold's models (`example`, `shop/*`, `website/*`) are now `.tsp` files with their operations in sibling `.ts` files, and `seed.ts` imports its models from `.ratchet/registry.js`. `*.model.ts` files with `defineModel` still work in existing apps.
 
 - **Breaking:** workspaces moved out of `@egig/ratchet` into the workspace plugin, `@egig/ratchet-workspace` (its own repo, `egig/ratchet-workspace`). To keep them, run `bun add @egig/ratchet-workspace` and add `workspace()` to `plugins` in `ratchet.config.ts` (before `automation()`, if you use it). The `workspaces`/`workspace_views` tables are unchanged. Without the plugin, `ratchet generate` emits a migration that drops them, so review it before you apply it.
   - **Breaking:** `Role.workspaceTemplateId` is removed. A role's template is now set on the workspace (`Workspace.templateForRoleId`). The generated migration drops `roles.workspace_template_id`; to keep existing templates, add `UPDATE workspaces SET template_for_role_id = r.id FROM roles r WHERE r.workspace_template_id = workspaces.id;` to it, after the column is added and before the drop. On SQLite, `ratchet dev` (drizzle-kit `push`) can't drop this column because it carries a foreign key (`unknown column "workspace_template_id" in foreign key definition`). Rebuild `roles` without it first (create a copy without the column, copy the rows, drop the old table, rename the copy), or apply the change with `ratchet generate` + `ratchet migrate`, whose migration rebuilds the table for you.

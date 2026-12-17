@@ -89,6 +89,8 @@ model OperationConsole {
 
 /** Declares a Ratchet model. `name` is the table name and the REST route segment. */
 extern dec table(target: Reflection.Model, name: valueof string);
+/** Declares a table owned by the framework or a plugin, so models can reference it. Never generated. */
+extern dec external(target: Reflection.Model);
 extern dec console(target: Reflection.Model, options: valueof ConsoleOptions);
 extern dec api(target: Reflection.Model, options: valueof ApiOptions);
 
@@ -141,3 +143,14 @@ extern dec operations(target: Reflection.Interface, owner: Reflection.Model);
  */
 extern dec bind(target: Reflection.Operation, ref: valueof string);
 extern dec opConsole(target: Reflection.Operation, options: valueof OperationConsole);
+
+// ─── Framework-owned models ─────────────────────────────────────────────────────
+
+/** Tables the framework owns. Reference one as `authorId?: Auth.User`; it is never generated. */
+namespace Auth {
+  /** The built-in `users` table. */
+  @table("users") @external model User {}
+
+  /** The built-in `roles` table. */
+  @table("roles") @external model Role {}
+}

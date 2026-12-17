@@ -9,16 +9,19 @@ Follow the "Add a model" recipe and the Rules in `AGENTS.md`.
 
 1. **Pick the folder.** The folder under `models/` is the admin sidebar section. Reuse an
    existing one when the model fits (`shop`, `website`). Otherwise create a new folder.
-2. **Write `models/<folder>/<name>.model.ts`.**
-   - Use one `defineModel('<plural_snake_table>', { fields, console: { label, displayField } })`.
-   - Give each field that a non-technical admin will see a `displayText` and a `description`.
-3. **Relations.** Use `field.reference('<table>')` for many-to-one. Use
-   `field.manyToMany('<table>')` for tags-style links. Use `field.tree()` for parent/child within
-   one model. Always use table names, not export names.
+2. **Write `models/<folder>/<name>.tsp`.**
+   - Start with `import "@egig/ratchet"; using Ratchet;`, then one
+     `@table("<plural_snake_table>") @console(#{ label: "...", displayField: "..." }) model Name { ... }`.
+   - Give each field that a non-technical admin will see a `@displayText("...")` and a
+     `/** description */` doc comment.
+3. **Relations.** A many-to-one is a field typed as the other model, with a key ending in `Id`
+   (`categoryId?: Category;`). Use `@manyToMany tags: Tag[];` for tags-style links and
+   `@tree parentId?: ThisModel;` for parent/child within one model. The built-in users table is
+   `Auth.User`.
 4. **Changing an existing model?**
    - Removing a field, renaming it, or narrowing its type deletes that column's data in dev.
-   - A new `required: true` field with no `default` empties the whole table if it already has
-     rows. Add a `default` or keep the field optional.
+   - A new required field (no `?`) with no default (`= value`) empties the whole table if it
+     already has rows. Add a default or make the field optional.
 
    For any of these, tell the user and get a yes first.
 5. **Seed it.** Add a block to `seed.ts`, wrapped in `if (await isEmpty(Model)) { ... }`, with

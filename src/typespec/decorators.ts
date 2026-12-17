@@ -16,6 +16,7 @@ function store<T>(ctx: DecoratorContext, key: StateKey, target: Type, value: T):
  */
 export const decorators = {
   table: (ctx: DecoratorContext, target: Model, name: string) => store(ctx, stateKeys.table, target, name),
+  external: (ctx: DecoratorContext, target: Model) => store(ctx, stateKeys.external, target, true),
   console: (ctx: DecoratorContext, target: Model, options: ConsoleOptions) => store(ctx, stateKeys.console, target, options),
   api: (ctx: DecoratorContext, target: Model, options: ApiOptions) => store(ctx, stateKeys.api, target, options),
 

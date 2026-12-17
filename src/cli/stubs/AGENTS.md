@@ -27,7 +27,8 @@ bun run seed         # load sample data from seed.ts (dev already does this)
 
 | Path | What | Edit? |
 | --- | --- | --- |
-| `models/**/*.model.ts` | one `defineModel(...)` per table | yes |
+| `models/**/*.tsp` | one TypeSpec `model` per table: fields, options, and the names of its operations | yes |
+| `models/**/<name>.ts` | next to a `<name>.tsp`: the code behind its operations (create/update rules, buttons) | yes |
 | `models/<folder>/` | the folder name is the console sidebar section (the "Domain") | yes |
 | `models/<folder>/settings.domain.ts` | admin-editable settings for that section (`defineDomain`) | yes |
 | `routes/**/*.tsx` | public website pages (React Router; file path = URL) | yes |
@@ -42,23 +43,24 @@ bun run seed         # load sample data from seed.ts (dev already does this)
 ## Rules
 
 1. **Never edit `.ratchet/`.** Change the model instead. The next sync overwrites hand edits.
-2. **One model per file.** Name files `<name>.model.ts` and export the result of
-   `defineModel('<table_name>', { ... })`. The table name is plural snake_case (`'blog_posts'`)
-   and must be unique.
-3. **Refer to other models by table name.** Use `field.reference('categories')`, not the export
-   name.
+2. **One model per file.** Name files `<name>.tsp` and declare the model with
+   `@table("<table_name>") model Name { ... }`. The table name is plural snake_case
+   (`"blog_posts"`) and must be unique.
+3. **Refer to other models by their TypeSpec name.** A field `categoryId?: Category;` is a
+   reference to the `Category` model. Reference keys must end in `Id`. The built-in users table is
+   `Auth.User`, roles are `Auth.Role`.
 4. **Imports use `.js` extensions**, even for `.ts` files: `import { x } from '../logic/cart.js'`.
    The project uses NodeNext module resolution.
-5. **Money is a string.** Use `field.decimal({ precision: 10, scale: 2 })`, with values like
-   `"19.99"`. Never use a JS number for money.
+5. **Money is a string.** Use `@precision(10, 2) price: decimal;`, with values like `"19.99"`.
+   Never use a JS number for money.
 6. **The API is locked by default.** Every `/api/<table>` route needs a logged-in user whose role
    has a permission for that model. That includes reads. Website pages in `routes/` don't go
    through the API: they query the database directly (see "Add a page"). Add
    `api: { public: true }` only when anonymous visitors really need the JSON API.
 7. **Don't drop data casually.** `dev` applies schema changes to `local.db` without asking:
    - Removing or renaming a field deletes that column's data.
-   - Adding a `required: true` field with no `default` to a table that already has rows **empties
-     the whole table**. Give a new field on an existing model a `default`, or leave it optional.
+   - Adding a required field (no `?`) with no default (`= value`) to a table that already has rows
+     **empties the whole table**. Give a new field on an existing model a `default`, or leave it optional.
 
    Tell the user before you make any of these changes to a model that holds real data.
 8. **Finish with `bun run check`.** It must print `all checks passed.` If it fails, read the
@@ -68,41 +70,74 @@ bun run seed         # load sample data from seed.ts (dev already does this)
 
 ### Add a model
 
-```ts
-// models/blog/post.model.ts  -> console section "blog", table "posts", API /api/posts
-import { defineModel, field } from '@egig/ratchet/core';
+```tsp
+// models/blog/post.tsp  -> console section "blog", table "posts", API /api/posts
+import "@egig/ratchet";
+using Ratchet;
 
-export const Post = defineModel('posts', {
-  fields: {
-    title: field.string({ required: true, maxLength: 200 }),
-    slug: field.string({ required: true, unique: true, indexed: true, maxLength: 200 }),
-    body: field.text(),
-    status: field.enum(['draft', 'published'] as const, { default: 'draft', indexed: true }),
-    publishedAt: field.datetime(),
-    authorId: field.reference('users'), // built-in users table
-  },
-  console: { label: 'Posts', displayField: 'title' },
-});
+@table("posts")
+@console(#{ label: "Posts", displayField: "title" })
+model Post {
+  @maxLength(200) title: string;
+  @unique @indexed @maxLength(200) slug: string;
+  body?: Text;
+  @indexed status: "draft" | "published" = "draft";
+  publishedAt?: utcDateTime;
+  authorId?: Auth.User; // built-in users table
+}
 ```
 
 Save the file and `dev` creates the table. Then add a guarded block to `seed.ts`, and run
-`bun run check`.
+`bun run check`. A compile error names the file, line and rule; fix it and save again.
 
-Field types: `string`, `text`, `integer`, `decimal`, `boolean`, `datetime`, `enum`, `json`,
-`reference` (many-to-one), `manyToMany`, `referenceToMany` (one-to-many), `tree` (parent/child,
-one per model), and `file` (upload).
+A field is required unless it has `?` or a default (`= value`). So `title: string;` is required,
+`body?: Text;` is optional, and `status: ... = "draft"` is never absent.
 
-Common options: `required`, `default`, `unique`, `indexed`, `displayText` (label),
-`description` (help text shown in the console), and `hideInTable`. You can't combine `required`
-and `default` on one field.
+Field types:
+
+| TypeSpec | Stored as |
+| --- | --- |
+| `string` (+ `@maxLength(n)`) | short text |
+| `Text` | long text |
+| `int32` (any integer type) | integer |
+| `decimal` (+ **required** `@precision(p, s)`) | fixed-point, a string in JSON |
+| `boolean` | boolean |
+| `utcDateTime` | datetime |
+| `"a" \| "b"` (or a string `enum`) | one of the listed values |
+| `File` (+ `@file(#{ preview: "image" })`) | an uploaded file |
+| `OtherModel` | many-to-one reference; key must end in `Id` |
+| `@tree parentId?: ThisModel` | parent/child within one model (one per model) |
+| `@manyToMany tags: Tag[]` | many-to-many through a junction table |
+| `@referenceToMany items: Item[]` | one-to-many (the other model stores the FK) |
+
+Field decorators: `@unique`, `@indexed`, `@sensitive` (never returned by the API),
+`@displayText("Label")`, `@hideInTable`, `@writeAs("key")`, `@custom("name")`. Put a `/** doc */`
+comment on a field for help text shown in the console. Use `//` for notes that shouldn't be
+shown. A `/** doc */` on the model describes it to the API and to agents.
+
+Model decorators: `@table`, `@console(#{ label, displayField, hidden })`,
+`@api(#{ public, hidden, ownerField })`.
 
 Every table also gets `id`, `createdAt`, `updatedAt`, `deletedAt` (soft delete) and
 `createdById` automatically. Don't declare these.
 
 ### Add custom logic to create/update
 
+Declare the operation in the `.tsp`, and implement it in the `.ts` file with the same base name.
+Each export is named after its operation:
+
+```tsp
+// models/events/event.tsp
+@operations(Event)
+interface EventOps {
+  create(): Event;
+  update(): Event;
+}
+```
+
 ```ts
-import { defineModel, field, pipe, validate, persist, PipelineError, type PipelineFn } from '@egig/ratchet/core';
+// models/events/event.ts
+import { pipe, validate, persist, PipelineError, type PipelineFn } from '@egig/ratchet/core';
 
 const rejectPastDates: PipelineFn = (ctx) => {
   if (ctx.input.startsAt && new Date(String(ctx.input.startsAt)) < new Date()) {
@@ -111,14 +146,13 @@ const rejectPastDates: PipelineFn = (ctx) => {
   return ctx;
 };
 
-export const Event = defineModel('events', {
-  fields: { title: field.string({ required: true }), startsAt: field.datetime({ required: true }) },
-  operations: {
-    create: pipe(rejectPastDates, validate, persist),
-    update: pipe(rejectPastDates, validate, persist),
-  },
-});
+export const create = pipe(rejectPastDates, validate, persist);
+export const update = pipe(rejectPastDates, validate, persist);
 ```
+
+`create`, `update` and `remove` are optional: leave one out and the default
+(`pipe(validate, persist)` / `pipe(persist.remove)`) applies. The compiler checks that every
+other operation has a matching export, and says which file and name it expected.
 
 Steps before `persist` run in one database transaction, and a throw rolls the whole thing back.
 Steps after `persist` run once the row is saved; use them for emails and other side effects.
@@ -131,20 +165,26 @@ Don't add `requireAuth` or `requirePermission` yourself; the API applies them.
 
 ### Add a button / action (custom operation)
 
-```ts
-import { presetFields } from '@egig/ratchet/auth';
-// inside defineModel(...):
-operations: {
-  archive: {
-    pipeline: presetFields({ status: 'archived' }),
-    description: 'Archive this post.',
-    console: { label: 'Archive', confirm: 'Archive this post?', visibleWhen: { field: 'status', equals: 'published' } },
-  },
-},
+```tsp
+@operations(Post)
+interface PostOps {
+  /** Archive this post. */
+  @opConsole(#{ label: "Archive", confirm: "Archive this post?", visibleWhen: #{ field: "status", equals: "published" } })
+  archive(): Post;
+}
 ```
 
-This adds `POST /api/posts/:id/archive`, a console button, and a `posts:archive` permission.
-Reserved names: `create`, `update`, `remove`, `read`, `query`, `upload`.
+```ts
+// models/blog/post.ts
+import { presetFields } from '@egig/ratchet/auth';
+export const archive = presetFields({ status: 'archived' });
+```
+
+This adds `POST /api/posts/:id/archive`, a console button, and a `posts:archive` permission. The
+`/** doc */` comment is the operation's description. Parameters (`archive(reason?: string)`) become
+a form in the console; an operation with parameters can't be a bulk action. To implement an
+operation in a different file or under a different name, add
+`@bind("./other.ts#exportName")`. Reserved names: `read`, `query`, `upload`.
 
 ### Add a page
 
@@ -218,7 +258,7 @@ The domain name must match the folder. For a full example, see
 - **`bun run dev` prints `error:` / `fix:`.** Do what the `fix:` line says and save. `dev`
   retries on its own and keeps the last good server running meanwhile.
 - **"no such table" / "relation does not exist".** The database is behind your models. Save any
-  model file to trigger a sync, or restart `bun run dev`.
+  `.tsp` file to trigger a sync, or restart `bun run dev`.
 - **The database is in a confusing state (local only).** Stop `dev`, delete `local.db`, and start
   `dev` again. The seed data comes back. Everything else in the database is lost, including the
   admin account, so ask the user first.

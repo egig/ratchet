@@ -4,23 +4,19 @@ import { defineModel, type CustomOperationDefinition, type DefineModelConfig, ty
 import { BUILTIN_OPERATIONS } from '../typespec/index.js';
 import type { ExtractedModel, ExtractedOperation } from './extract-tsp.js';
 
-async function loadImplementation(model: ExtractedModel, op: ExtractedOperation): Promise<PipelineFn | undefined> {
-  const { file, exportName, explicit } = op.implementation;
+async function loadImplementation(model: ExtractedModel, op: ExtractedOperation): Promise<PipelineFn> {
+  const { file, exportName } = op.implementation;
   const where = `model '${model.name}' operation '${op.name}' (${path.relative(process.cwd(), file)}#${exportName})`;
 
   let mod: Record<string, unknown>;
   try {
     mod = (await import(pathToFileURL(file).href)) as Record<string, unknown>;
   } catch (err) {
-    // A missing conventional file is only legal for create/update/remove (the default pipeline
-    // applies) — and `validate.ts` already reported every other case at compile time.
-    if (!explicit && BUILTIN_OPERATIONS.has(op.name) && (err as NodeJS.ErrnoException).code === 'ERR_MODULE_NOT_FOUND') return undefined;
     const message = err instanceof Error ? err.message : String(err);
     throw new Error(`${where}: ${message}`, { cause: err });
   }
 
   const impl = mod[exportName];
-  if (impl === undefined && !explicit && BUILTIN_OPERATIONS.has(op.name)) return undefined;
   if (typeof impl !== 'function') {
     throw new Error(`${where}: expected a pipeline function (e.g. pipe(...)), found ${impl === undefined ? 'no export' : typeof impl}`);
   }
@@ -36,8 +32,8 @@ async function loadImplementation(model: ExtractedModel, op: ExtractedOperation)
 export async function loadModelDefinition(model: ExtractedModel): Promise<ModelDefinition> {
   const operations: Record<string, OperationEntry> = {};
   for (const op of model.operations) {
+    if (!op.implemented) continue; // a builtin with no override → the default pipeline
     const pipeline = await loadImplementation(model, op);
-    if (pipeline === undefined) continue; // builtin with no implementation → default pipeline
 
     if (BUILTIN_OPERATIONS.has(op.name)) {
       operations[op.name] = pipeline;

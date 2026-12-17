@@ -2,6 +2,7 @@ import { getTypeName, type Interface, type Model, type ModelProperty, type Opera
 import {
   getApiOptions,
   getConsoleOptions,
+  isExternal,
   getOperationConsole,
   getPropertyMeta,
   getTable,
@@ -347,9 +348,9 @@ function validateOperations(program: Program, exportsCache: ExportsCache): void 
 /** The TypeSpec `$onValidate` hook: every rule `defineModel`/`defineField` used to enforce while a
  * model module evaluated, now reported as compiler diagnostics against the offending source line. */
 export function validateProgram(program: Program): void {
-  const models = listTableModels(program);
-  validateTableNames(program, models);
-  for (const model of models) {
+  // external models take part in the name check only — a consumer can't declare `users` itself
+  validateTableNames(program, listTableModels(program, { includeExternal: true }));
+  for (const model of listTableModels(program)) {
     const treeSeen: { key?: string } = {};
     for (const prop of model.properties.values()) validateField(program, model, prop, treeSeen);
     validateModelOptions(program, model);

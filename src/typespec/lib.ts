@@ -164,6 +164,7 @@ export const $lib = createTypeSpecLibrary({
   },
   state: {
     table: { description: 'name of a @table model' },
+    external: { description: '@external models — owned by the framework or a plugin, never generated' },
     console: { description: 'ConsoleOptions of a model' },
     api: { description: 'ApiOptions of a model' },
     operations: { description: 'model an @operations interface belongs to' },

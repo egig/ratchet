@@ -1,4 +1,6 @@
 import { getDoc, getMaxLength, getSourceLocation, type Interface, type Model, type ModelProperty, type Operation, type Program, type Scalar, type Value } from '@typespec/compiler';
+import { existsSync } from 'node:fs';
+import { readExports } from '../typespec/exports.js';
 import {
   getApiOptions,
   getConsoleOptions,
@@ -26,6 +28,10 @@ export interface ExtractedOperation {
   params: Record<string, FieldDefinition>;
   console?: OperationConsoleOptions;
   implementation: OperationBinding;
+  /** whether the implementation file actually exports it. Always true for a custom operation
+   * (`validate.ts` makes a missing one a compile error); false for a `create`/`update`/`remove`
+   * with no override, which then runs the default pipeline and is never imported. */
+  implemented: boolean;
 }
 
 /** A `@table` model as declared in a `.tsp` file — the data half of a `ModelDefinition`. Fields are
@@ -172,6 +178,8 @@ function tableOf(program: Program, model: Model): string {
 function extractOperation(program: Program, iface: Interface, op: Operation): ExtractedOperation {
   const implementation = resolveBinding(program, iface, op);
   if (!implementation) throw new Error(`operation '${op.name}' has an unparseable @bind`);
+  const exported = existsSync(implementation.file) ? readExports(implementation.file) : undefined;
+  const implemented = exported !== undefined && (exported.names.has(implementation.exportName) || exported.hasStarReExport);
   const params: Record<string, FieldDefinition> = {};
   for (const param of op.parameters.properties.values()) params[param.name] = fieldFromProperty(program, param);
 
@@ -182,6 +190,7 @@ function extractOperation(program: Program, iface: Interface, op: Operation): Ex
     params,
     console: rawConsole && defined({ ...rawConsole, visibleWhen: rawConsole.visibleWhen && defined({ ...rawConsole.visibleWhen }) }),
     implementation,
+    implemented,
   };
 }
 

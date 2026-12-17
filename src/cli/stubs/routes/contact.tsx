@@ -5,7 +5,7 @@ import type { ActionFunctionArgs } from 'react-router';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Runs on the server only. Inserts a row into the "contacts" model (models/website/contact.model.ts)
+// Runs on the server only. Inserts a row into the "contacts" model (models/website/contact.tsp)
 // — no public API is exposed for it, so this is the submission path. "company" is a honeypot: a
 // real person never sees or fills it.
 export async function action({ request, context }: ActionFunctionArgs) {

@@ -57,6 +57,12 @@ export function getTable(program: Program, model: Model): string | undefined {
   return program.stateMap(stateKeys.table).get(model) as string | undefined;
 }
 
+/** `@external` models are declared so other models can reference them, but owned elsewhere (the
+ * framework's own `users`, a plugin's tables): codegen never emits them. */
+export function isExternal(program: Program, model: Model): boolean {
+  return program.stateMap(stateKeys.external).has(model);
+}
+
 export function getConsoleOptions(program: Program, model: Model): ConsoleOptions | undefined {
   return program.stateMap(stateKeys.console).get(model) as ConsoleOptions | undefined;
 }
@@ -95,13 +101,15 @@ export function getOperationConsole(program: Program, op: Operation): OperationC
 
 /** Every `@table` model in the program in source order (file path, then position). State maps fill
  * in the order the checker happens to resolve declarations — a model referenced early is decorated
- * early — and generated output must not depend on that. */
-export function listTableModels(program: Program): Model[] {
+ * early — and generated output must not depend on that. `@external` models (the framework's own
+ * tables, declared so they can be referenced) are left out unless asked for. */
+export function listTableModels(program: Program, opts: { includeExternal?: boolean } = {}): Model[] {
   const position = (model: Model) => {
     const { file, pos } = getSourceLocation(model);
     return { path: file.path, pos };
   };
   return [...(program.stateMap(stateKeys.table).keys() as Iterable<Model>)]
+    .filter((model) => opts.includeExternal || !isExternal(program, model))
     .map((model) => ({ model, at: position(model) }))
     .sort((a, b) => (a.at.path === b.at.path ? a.at.pos - b.at.pos : a.at.path < b.at.path ? -1 : 1))
     .map(({ model }) => model);

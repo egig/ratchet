@@ -1,4 +1,4 @@
-import { defineModel, field, pipe, validate, persist, PipelineError, type PipelineFn } from '@egig/ratchet/core';
+import { pipe, validate, persist, PipelineError, type PipelineFn } from '@egig/ratchet/core';
 import sanitizeHtml from 'sanitize-html';
 
 // First path segments a page slug can't take — each is already answered by something else (a
@@ -35,28 +35,6 @@ const sanitizeBody: PipelineFn = (ctx) => {
   return { ...ctx, input: { ...ctx.input, body: sanitizeHtml(ctx.input.body, ALLOWED) } };
 };
 
-/**
- * One page of the public site. Edited in the console, rendered by routes/$.tsx (by slug) and
- * linked from routes/root.tsx (header/footer nav, from `navLocation`/`navOrder`). `status` gates
- * whether a page is live — routes filter `where status = 'published'`.
- */
-export const Page = defineModel('pages', {
-  fields: {
-    slug: field.string({ required: true, unique: true, indexed: true, maxLength: 255 }),
-    title: field.string({ required: true, maxLength: 255 }),
-    metaDescription: field.string({ required: false, maxLength: 300, displayText: 'Meta description' }),
-    body: field.text({ required: true, displayText: 'Content' }),
-    status: field.enum(['draft', 'published'] as const, { default: 'draft', indexed: true }),
-    navLocation: field.enum(['none', 'header', 'footer'] as const, {
-      default: 'none',
-      displayText: 'Navigation',
-      description: 'Where this page links from — the top nav, the footer, or nowhere.',
-    }),
-    navOrder: field.integer({ default: 0, displayText: 'Navigation order' }),
-  },
-  operations: {
-    create: pipe(assertSlugNotReserved, sanitizeBody, validate, persist),
-    update: pipe(assertSlugNotReserved, sanitizeBody, validate, persist),
-  },
-  console: { label: 'Pages', displayField: 'title' },
-});
+// Implementations of the operations page.tsp declares — each export is named after its operation.
+export const create = pipe(assertSlugNotReserved, sanitizeBody, validate, persist);
+export const update = pipe(assertSlugNotReserved, sanitizeBody, validate, persist);

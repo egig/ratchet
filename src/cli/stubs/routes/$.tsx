@@ -42,7 +42,7 @@ export default function ContentPage() {
   return (
     <article className="page-section prose">
       <h1>{page.title}</h1>
-      {/* page.body is sanitized server-side on every write (see models/website/page.model.ts). */}
+      {/* page.body is sanitized server-side on every write (see models/website/page.ts). */}
       <div dangerouslySetInnerHTML={{ __html: page.body }} />
     </article>
   );

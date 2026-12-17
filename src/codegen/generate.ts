@@ -1,6 +1,8 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { assertNoDuplicateNames, assertReferencesResolve, scanModels } from './scan.js';
+import { scanTspModels } from './scan-tsp.js';
+import { generateModelsSource } from './models-gen.js';
 import { assertDomainMatchesFolder, assertNoDuplicateDomainNames, scanDomains } from './scan-domains.js';
 import { assertFormModelsResolve, assertNoDuplicateFormModels, scanForms } from './scan-forms.js';
 import { assertFieldInputsResolve, assertNoDuplicateFieldInputs, scanFieldInputs } from './scan-field-inputs.js';
@@ -51,7 +53,7 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
   assertValidPlugins(plugins);
   const fromPlugins = pluginScanEntries(plugins);
 
-  const scanned = [...BUILTIN_MODELS, ...fromPlugins.models, ...(await scanModels(opts.modelsDir))];
+  const scanned = [...BUILTIN_MODELS, ...fromPlugins.models, ...(await scanModels(opts.modelsDir)), ...(await scanTspModels(opts.modelsDir))];
   assertNoDuplicateNames(scanned);
   assertReferencesResolve(scanned);
 
@@ -78,6 +80,7 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
 
   await mkdir(opts.generatedDir, { recursive: true });
 
+  const modelsSrc = generateModelsSource(scanned, opts.generatedDir);
   const schemaSrc = generateSchemaSource(scanned, opts.dialect ?? 'postgres');
   const validatorsSrc = generateValidatorsSource(scanned, opts.generatedDir);
   const registrySrc = generateRegistrySource(scanned, opts.generatedDir);
@@ -85,6 +88,7 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
   const customFormsSrc = generateCustomFormsSource(forms, opts.generatedDir);
   const fieldInputsSrc = generateFieldInputsSource(scannedFieldInputs, opts.generatedDir);
 
+  const modelsFile = path.join(opts.generatedDir, 'models.ts');
   const schemaFile = path.join(opts.generatedDir, 'schema.ts');
   const validatorsFile = path.join(opts.generatedDir, 'validators.ts');
   const registryFile = path.join(opts.generatedDir, 'registry.ts');
@@ -93,6 +97,7 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
   const fieldInputsFile = path.join(opts.generatedDir, 'console-field-inputs.ts');
   const consolePluginsFile = path.join(opts.generatedDir, 'console-plugins.ts');
 
+  await writeFile(modelsFile, modelsSrc, 'utf8');
   await writeFile(schemaFile, schemaSrc, 'utf8');
   await writeFile(validatorsFile, validatorsSrc, 'utf8');
   await writeFile(registryFile, registrySrc, 'utf8');
@@ -101,7 +106,7 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
   await writeFile(fieldInputsFile, fieldInputsSrc, 'utf8');
   await writeFile(consolePluginsFile, generateConsolePluginsSource(plugins), 'utf8');
 
-  const files = [schemaFile, validatorsFile, registryFile, domainsFile, customFormsFile, fieldInputsFile, consolePluginsFile];
+  const files = [modelsFile, schemaFile, validatorsFile, registryFile, domainsFile, customFormsFile, fieldInputsFile, consolePluginsFile];
 
   // The developer's React Router site — only when opted into (`<routesDir>/root.tsx` exists).
   let routeCount = 0;
