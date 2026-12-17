@@ -164,6 +164,8 @@ describe('generate() against a self-contained model fixture', () => {
         fs.readFile(path.join(generatedDir, 'registry.ts'), 'utf8'),
       );
       expect(registrySrc).toContain(`console: { ..._Invoice.console, domain: "billing" } };`);
+      // annotated, so an app's `declaration: true` tsc run can name the type (TS2742 otherwise)
+      expect(registrySrc).toContain('export const Invoice: ModelDefinition =');
     } finally {
       await rm(domainModelsDir, { recursive: true, force: true });
     }

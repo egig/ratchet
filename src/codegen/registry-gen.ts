@@ -16,8 +16,11 @@ export function generateRegistrySource(scanned: ScannedModel[], generatedDir: st
     const localName = `_${exportName}`;
     return [
       `import { ${exportName} as ${localName} } from '${modelPath}';`,
-      `export const ${exportName} = { ...${localName}, console: { ...${localName}.console, domain: ${JSON.stringify(domain)} } };`,
+      `export const ${exportName}: ModelDefinition = { ...${localName}, console: { ...${localName}.console, domain: ${JSON.stringify(domain)} } };`,
     ].join('\n');
   });
-  return HEADER + lines.join('\n') + '\n';
+  // the annotation matters: with `declaration: true` (the scaffold's tsconfig) an inferred spread type
+  // can't be named from the app's side (TS2742) and `ratchet check` fails
+  const typeImport = scanned.some((s) => s.domain) ? `import type { ModelDefinition } from '@egig/ratchet/core';\n` : '';
+  return HEADER + typeImport + lines.join('\n') + '\n';
 }

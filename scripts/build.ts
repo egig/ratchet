@@ -1,4 +1,4 @@
-import { readdirSync, statSync, chmodSync, copyFileSync, cpSync } from 'node:fs';
+import { readdirSync, statSync, chmodSync, copyFileSync, cpSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
@@ -23,6 +23,9 @@ function walk(dir: string, out: string[]): string[] {
 }
 
 async function main(): Promise<void> {
+  // A stale file in dist/ ships in the package (`files: ["dist"]`) — e.g. a scaffold stub deleted from
+  // src/cli/stubs would still be written out by `ratchet init`.
+  rmSync(path.join(ROOT, 'dist'), { recursive: true, force: true });
   const entrypoints = SRC_DIRS.flatMap((dir) => walk(path.join(ROOT, 'src', dir), []));
 
   // Unbundled — one output file per source file, matching today's dist/ shape (Q2). `external:
