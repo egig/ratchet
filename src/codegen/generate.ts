@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { assertNoDuplicateNames, assertReferencesResolve, scanModels } from './scan.js';
+import { assertNoDuplicateNames, assertNoLegacyModelFiles, assertReferencesResolve } from './scan.js';
 import { scanTspModels } from './scan-tsp.js';
 import { generateModelsSource } from './models-gen.js';
 import { assertDomainMatchesFolder, assertNoDuplicateDomainNames, scanDomains } from './scan-domains.js';
@@ -53,7 +53,8 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
   assertValidPlugins(plugins);
   const fromPlugins = pluginScanEntries(plugins);
 
-  const scanned = [...BUILTIN_MODELS, ...fromPlugins.models, ...(await scanModels(opts.modelsDir)), ...(await scanTspModels(opts.modelsDir))];
+  await assertNoLegacyModelFiles(opts.modelsDir);
+  const scanned = [...BUILTIN_MODELS, ...fromPlugins.models, ...(await scanTspModels(opts.modelsDir))];
   assertNoDuplicateNames(scanned);
   assertReferencesResolve(scanned);
 

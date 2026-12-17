@@ -83,7 +83,7 @@ Ratchet compiles every `*.tsp` file under `modelsDir` (default `models/`) as one
 each declares one or more `@table("<table_name>") model ...`. An operation declared in a `.tsp` is
 implemented by the same-named export of the `.ts` file next to it. See [Models & Fields](/docs/models)
 and [Custom Operations](/docs/custom-operations). Older `*.model.ts` files calling `defineModel()` are
-still scanned.
+no longer scanned.
 
 A model's **Domain** comes from its top-level subfolder: `models/shop/product.tsp` belongs to
 `shop`, and appears under a "shop" section in the console sidebar. A model directly in `models/`,

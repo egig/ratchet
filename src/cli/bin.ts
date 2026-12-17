@@ -50,7 +50,7 @@ program
 
 program
   .command('dev')
-  .description('Watch models/**/*.model.ts; on change, regenerate, `drizzle-kit push`, and restart the dev server')
+  .description('Watch models/**/*.tsp; on change, regenerate, `drizzle-kit push`, and restart the dev server')
   .action(async () => {
     await runDev(process.cwd());
   });

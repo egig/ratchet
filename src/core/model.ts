@@ -96,7 +96,7 @@ export interface ConsoleModelOptions {
   displayField?: string;
   /** the Domain (see CONTEXT.md) this model belongs to — groups it under a labeled section in the
    * console sidebar, alongside every other model in the same Domain. Set by codegen from the
-   * model's folder location (`models/auth/*.model.ts` -> `'auth'`, ADR 0001), not meant to be
+   * model's folder location (`models/auth/*.tsp` -> `'auth'`, ADR 0001), not meant to be
    * hand-authored here. */
   domain?: string;
 }

@@ -13,7 +13,7 @@ Scaffolds a ready-to-run project in the current directory. It writes `package.js
 
 ## `ratchet generate`
 
-Compiles `models/**/*.tsp` (see [Models & Fields](/docs/models); legacy `*.model.ts` files are still scanned too) and emits, into `generatedDir` (`.ratchet/` by default):
+Compiles `models/**/*.tsp` (see [Models & Fields](/docs/models); a leftover `*.model.ts` is an error) and emits, into `generatedDir` (`.ratchet/` by default):
 
 - `schema.ts` — the Drizzle schema
 - `validators.ts` — Zod validators

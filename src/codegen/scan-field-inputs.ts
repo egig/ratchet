@@ -54,7 +54,7 @@ export function assertNoDuplicateFieldInputs(scanned: ScannedFieldInput[]): void
 }
 
 /** A `<model>.<field>.input.tsx`'s `model`/`field` must be a real model's name and one of its
- * declared field keys — not the `.model.ts` file's own basename. Catches a typo the same way
+ * declared field keys — not the `.tsp` file's own basename. Catches a typo the same way
  * `assertReferencesResolve` (scan.ts) does for a `field.reference()` target. */
 export function assertFieldInputsResolve(scanned: ScannedFieldInput[], models: ScannedModel[]): void {
   const byName = new Map(models.map(({ model }) => [model.name, model]));

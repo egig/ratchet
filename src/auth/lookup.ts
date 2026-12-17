@@ -5,7 +5,7 @@ import { rowToCamelCase } from '../core/naming.js';
 
 /**
  * Raw `sql` queries against the built-in auth tables, deliberately independent of
- * `ModelDefinition`/`persistence.ts` — `src/auth/models/*.model.ts` reference these pipeline
+ * `ModelDefinition`/`persistence.ts` — `src/auth/models/*.ts` reference these pipeline
  * fns (`requireAuth`/`requirePermission`) inside their own `operations` config, so resolving a
  * lookup through the model objects themselves would be circular. Table/column names are the
  * framework's own fixed built-in schema, not derived from user models.

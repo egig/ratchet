@@ -16,7 +16,7 @@ const DEBOUNCE_MS = 200;
 /**
  * One schema sync: regenerate `.ratchet/`, `drizzle-kit push`, rebuild the web bundle, then run
  * `seed.ts` (if any). `runDev` never calls this in-process — it spawns `ratchet dev-sync` per change
- * instead, because Bun caches ES modules by URL: re-`import()`ing an edited `*.model.ts` inside the
+ * instead, because Bun caches ES modules by URL: re-`import()`ing an edited model file inside the
  * long-lived `dev` process returns the *old* module, so an in-process regenerate would silently
  * emit a schema for the previous model shape. A fresh child process always reads the current files.
  */

@@ -34,7 +34,7 @@ async function findDomainFiles(modelsDir: string): Promise<string[]> {
     .map((entry) => path.join(entry.parentPath, entry.name));
 }
 
-/** Loads every `models/**\/*.domain.ts` file's `defineDomain()` exports, mirroring `scanModels`
+/** Loads every `models/**\/*.domain.ts` file's `defineDomain()` exports, mirroring `scanTspModels`
  * (scan.ts). Does *not* validate the result — `generate()` runs
  * `assertNoDuplicateDomainNames`/`assertDomainMatchesFolder` itself once the whole list is in hand. */
 export async function scanDomains(modelsDir: string): Promise<ScannedDomain[]> {

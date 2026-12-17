@@ -1,8 +1,6 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import type { ModelDefinition } from '../core/model.js';
-import { folderDomainOf } from './domain-path.js';
 import type { ExtractedModel } from './extract-tsp.js';
 
 export interface ScannedModel {
@@ -14,31 +12,13 @@ export interface ScannedModel {
    * codegen imports the model from this package specifier instead of a relative filesystem path. */
   builtinPackage?: string;
   /** this model's Domain (ADR 0001), inferred from the top-level `modelsDir` subdirectory its file
-   * lives in; undefined for a model declared directly under `modelsDir`. Builtins set this
+   * lives in (`folderDomainOf`); undefined for a model declared directly under `modelsDir`. Builtins set this
    * explicitly (see builtins.ts) since they aren't reachable by this scan. */
   domain?: string;
-  /** set when the model was declared in a `.tsp` file (`scanTspModels`): the declaration data,
+  /** set for a model declared in a `.tsp` file (`scanTspModels`) — every app model: the declaration data,
    * including where each operation's implementation lives — codegen needs those locations to emit
    * imports, which the loaded `model` alone no longer records. */
   tsp?: ExtractedModel;
-}
-
-function isModelDefinition(value: unknown): value is ModelDefinition {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as ModelDefinition).name === 'string' &&
-    typeof (value as ModelDefinition).tableName === 'string' &&
-    typeof (value as ModelDefinition).fields === 'object' &&
-    typeof (value as ModelDefinition).operations === 'object'
-  );
-}
-
-async function findModelFiles(modelsDir: string): Promise<string[]> {
-  const entries = await readdir(modelsDir, { withFileTypes: true, recursive: true });
-  return entries
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.model.ts'))
-    .map((entry) => path.join(entry.parentPath, entry.name));
 }
 
 export function assertNoDuplicateNames(scanned: ScannedModel[]): void {
@@ -68,36 +48,17 @@ export function assertReferencesResolve(scanned: ScannedModel[]): void {
   }
 }
 
-/**
- * Loads every models/**\/*.model.ts file via a native dynamic `import()` — Bun transpiles .ts on
- * the fly, no separate tsc build step or loader needed — and collects every ModelDefinition each
- * file exports. Does *not* validate the result —
- * a user model may legitimately reference a built-in model (e.g. `field.reference('users', ...)`)
- * that isn't visible here, so `generate()` (src/codegen/generate.ts) runs
- * `assertNoDuplicateNames`/`assertReferencesResolve` itself, against this list merged with
- * `BUILTIN_MODELS`, before any codegen runs.
- */
-export async function scanModels(modelsDir: string): Promise<ScannedModel[]> {
-  const files = await findModelFiles(modelsDir);
-  const scanned: ScannedModel[] = [];
-
-  for (const filePath of files) {
-    const moduleUrl = pathToFileURL(filePath).href;
-    let mod: Record<string, unknown>;
-    try {
-      mod = (await import(moduleUrl)) as Record<string, unknown>;
-    } catch (err) {
-      // Name the file: a bare "field declares both 'required: true' and a 'default'" thrown while
-      // a model module evaluates gives no clue which of N model files it came from.
-      const message = err instanceof Error ? err.message : String(err);
-      throw new Error(`in ${path.relative(process.cwd(), filePath)}: ${message}`, { cause: err });
-    }
-    for (const [exportName, value] of Object.entries(mod)) {
-      if (isModelDefinition(value)) {
-        scanned.push({ filePath, exportName, model: value, domain: folderDomainOf(modelsDir, path.dirname(filePath)) });
-      }
-    }
-  }
-
-  return scanned;
+/** `*.model.ts` (`defineModel`) files stopped being scanned when models moved to TypeSpec. Leaving
+ * them to be ignored silently would drop their tables from the next migration, so name each one. */
+export async function assertNoLegacyModelFiles(modelsDir: string): Promise<void> {
+  const entries = await readdir(modelsDir, { withFileTypes: true, recursive: true });
+  const legacy = entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.model.ts'))
+    .map((entry) => path.relative(process.cwd(), path.join(entry.parentPath, entry.name)))
+    .sort();
+  if (legacy.length === 0) return;
+  throw new Error(
+    `${legacy.length} legacy model file${legacy.length === 1 ? '' : 's'} found — \`*.model.ts\` files are no longer scanned; declare each model in a \`.tsp\` file instead (see docs: Models & Fields):\n` +
+      legacy.map((file) => `  ${file}`).join('\n'),
+  );
 }

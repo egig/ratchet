@@ -22,7 +22,7 @@ model Customer {
 The argument of `@table("customers")` is both the table name and the `/api/:model` route segment — there's no auto-pluralization. The TypeSpec model's own name (`Customer`) is what you import from `.ratchet/registry.js`.
 
 <Callout>
-Apps written before TypeSpec keep working: `*.model.ts` files calling `defineModel()` are still scanned. New models should be `.tsp`.
+`*.model.ts` files calling `defineModel()` are no longer scanned: `ratchet generate` fails and names each one. Port them to `.tsp` as described below. (`defineModel` itself is still exported from `@egig/ratchet/core`, for plugins' models and the framework's own builders.)
 </Callout>
 
 ## Field types

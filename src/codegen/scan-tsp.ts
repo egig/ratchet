@@ -6,10 +6,10 @@ import { loadModelDefinition } from './load-tsp.js';
 import type { ScannedModel } from './scan.js';
 
 /**
- * The TypeSpec counterpart of `scanModels`: compiles `modelsDir`'s `.tsp` files, extracts each
+ * Scans an app's models: compiles `modelsDir`'s `.tsp` files, extracts each
  * `@table` model, loads its operation implementations, and returns the same `ScannedModel` shape
  * the rest of codegen already consumes (`filePath` is the `.tsp` file; `exportName` the TypeSpec
- * model's name). Like `scanModels` it doesn't check cross-model rules — `generate()` runs
+ * model's name). Like `scanDomains` it doesn't check cross-model rules — `generate()` runs
  * `assertNoDuplicateNames`/`assertReferencesResolve` against the merged list.
  */
 export async function scanTspModels(modelsDir: string): Promise<ScannedModel[]> {
