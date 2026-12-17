@@ -68,7 +68,7 @@ shape configs used before SQLite support.
 
 ### `storage`
 
-The backend that holds the bytes of [`field.file`](/docs/models#files--images) uploads. Omit it to
+The backend that holds the bytes of [`File` fields](/docs/models#files--images) uploads. Omit it to
 store files on the local disk under `<generatedDir>/storage`.
 
 ```ts
@@ -129,8 +129,8 @@ generated migration creates or drops their tables. See [Plugins](/docs/plugins).
 
 ### `modelsDir`
 
-The folder `ratchet generate` scans for `*.model.ts` files, recursively. A model's top-level
-subfolder is its Domain: `models/shop/product.model.ts` belongs to the `shop` Domain. See
+The folder `ratchet generate` scans for `*.tsp` files, recursively. A model's top-level
+subfolder is its Domain: `models/shop/product.tsp` belongs to the `shop` Domain. See
 [Models](/docs/models).
 
 ### `generatedDir`

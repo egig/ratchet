@@ -8,6 +8,7 @@
     "docs",
     "example"
   ],
+  "tspMain": "dist/typespec/main.tsp",
   "files": [
     "dist"
   ],
@@ -35,6 +36,7 @@
     "./storage/gcs": "./dist/core/storage-gcs.js",
     "./storage/azure": "./dist/core/storage-azure.js",
     "./plugin": "./dist/plugin/index.js",
+    "./typespec": "./dist/typespec/index.js",
     "./testing": "./dist/testing/index.js"
   },
   "scripts": {
@@ -56,6 +58,7 @@
     "@radix-ui/react-label": "^2.1.6",
     "@tailwindcss/cli": "^4.3.3",
     "@tanstack/react-query": "^5.102.4",
+    "@typespec/compiler": "^1.19.0",
     "better-auth": "1.7.28",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -66,6 +69,7 @@
     "react-router": "^8.3.0",
     "tailwind-merge": "^3.3.1",
     "tailwindcss": "^4.3.3",
+    "typescript": "^5.7.2",
     "turbo-stream": "^3",
     "uuidv7": "^1.0.2",
     "zod": "^4.5.1"
@@ -117,8 +121,7 @@
     "drizzle-kit": "^0.28.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "sanitize-html": "^2.17.7",
-    "typescript": "^5.7.2"
+    "sanitize-html": "^2.17.7"
   },
   "trustedDependencies": [
     "@parcel/watcher"

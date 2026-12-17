@@ -1,5 +1,3 @@
-export { User } from './user.model.js';
-export { Role } from './role.model.js';
-export { Session } from './session.model.js';
-export { Account } from './account.model.js';
-export { Verification } from './verification.model.js';
+// The framework's own models are declared in ./*.tsp and compiled into ./generated.ts
+// (`bun scripts/gen-auth-models.ts`).
+export { User, Role, Session, Account, Verification } from './generated.js';

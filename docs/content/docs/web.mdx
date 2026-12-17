@@ -131,13 +131,13 @@ Throwing a `Response` from a loader works as expected — `redirect('/login')`,
 There is no built-in `website` domain. `ratchet init` scaffolds `models/website/` in your project
 — editable source you own:
 
-- **`page.model.ts`** — a `Page` model (`slug`, `title`, `metaDescription`, a `body` text field,
+- **`page.tsp`** — a `Page` model (`slug`, `title`, `metaDescription`, a `body` text field,
   `status`, `navLocation`/`navOrder`), edited in the console. `body` is sanitized with
   [`sanitize-html`](https://github.com/apostrophecms/sanitize-html) on every write (allowlisted
   tags/attributes, no scripts, no `javascript:` URLs), so rendering it with
   `dangerouslySetInnerHTML` is safe.
-- **`contact.model.ts`** — a `Contact` model for the contact form.
-- **`settings.domain.ts`** — the `website` Domain Settings (`title`, `description`, `siteUrl`,
+- **`contact.tsp`** — a `Contact` model for the contact form.
+- **`settings.tsp`** — the `website` Domain Settings (`title`, `description`, `siteUrl`,
   `noindex`, `favicon`, `ogImage`), read by the routes through `settings.get('website')`.
 
 The scaffolded `routes/$.tsx` is a splat route that looks a published page up by slug:

@@ -48,6 +48,8 @@ Every plugin declares `apiVersion: PLUGIN_API_VERSION`. Ratchet refuses to load 
 
 ## Writing a plugin
 
+Plugin models are still declared in code with `defineModel()` (below): a plugin's `.tsp` support isn't designed yet. An app's own models, by contrast, are `.tsp` files (see [Models & Fields](/docs/models)).
+
 ```ts
 import { defineModel, field } from '@egig/ratchet/core';
 import { App } from '@egig/ratchet/router';

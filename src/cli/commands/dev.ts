@@ -16,7 +16,7 @@ const DEBOUNCE_MS = 200;
 /**
  * One schema sync: regenerate `.ratchet/`, `drizzle-kit push`, rebuild the web bundle, then run
  * `seed.ts` (if any). `runDev` never calls this in-process — it spawns `ratchet dev-sync` per change
- * instead, because Bun caches ES modules by URL: re-`import()`ing an edited `*.model.ts` inside the
+ * instead, because Bun caches ES modules by URL: re-`import()`ing an edited model file inside the
  * long-lived `dev` process returns the *old* module, so an in-process regenerate would silently
  * emit a schema for the previous model shape. A fresh child process always reads the current files.
  */
@@ -138,7 +138,8 @@ export async function runDev(cwd: string): Promise<void> {
 
   let debounceTimer: NodeJS.Timeout | undefined;
   watch(dirs.modelsDir, { recursive: true }, (_event, filename) => {
-    if (!filename || !(filename.endsWith('.model.ts') || filename.endsWith('.form.tsx') || filename.endsWith('.input.tsx'))) return;
+    // `.tsp` declares models; a plain `.ts` here is the implementation file a `.tsp` binds its operations to.
+    if (!filename || !(/\.(tsp|ts|tsx)$/.test(filename))) return;
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => void restart(`${filename} changed`), DEBOUNCE_MS);
   });

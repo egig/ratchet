@@ -1,70 +1,110 @@
 ---
 title: Models & Fields
-description: The field vocabulary, relations, and console metadata for `defineModel()`.
+description: Declaring models in TypeSpec — field types, decorators, relations, and console metadata.
 ---
 
-A model is defined once, with `defineModel()`, and drives everything else: the SQLite/Postgres table, the Zod validators, the REST routes, and the console.
+A model is declared once, in a `.tsp` ([TypeSpec](https://typespec.io)) file under `models/`, and drives everything else: the SQLite/Postgres table, the Zod validators, the REST routes, and the console.
 
-```ts
-import { defineModel, field } from '@egig/ratchet/core';
+```tsp
+import "@egig/ratchet";
+using Ratchet;
 
-export const Customer = defineModel('customers', {
-  fields: {
-    name: field.string({ required: true, maxLength: 255 }),
-    email: field.string({ required: true, unique: true, indexed: true, maxLength: 320 }),
-  },
-  console: { displayField: 'name' },
-});
-```
-
-The first argument (`'customers'`) is both the table name and the `/api/:model` route segment — there's no auto-pluralization.
-
-## Field types
-
-All fields accept the common options below, plus any type-specific ones.
-
-| Field | Type-specific options |
-|---|---|
-| `field.string(opts)` | `maxLength?: number` |
-| `field.text(opts)` | — |
-| `field.integer(opts)` | — |
-| `field.decimal(opts)` | `precision: number`, `scale: number` (required) |
-| `field.boolean(opts)` | — |
-| `field.datetime(opts)` | — |
-| `field.enum(values, opts)` | `values` is a non-empty array of string literals |
-| `field.json(opts)` | `schema?: ZodTypeAny` — validates the JSON payload |
-| `field.reference(targetModel, opts)` | `targetModel: string` — see [Relations](#relations) |
-| `field.tree(opts)` | self-referencing parent pointer — see [Tree / hierarchy fields](#tree-hierarchy-fields) |
-| `field.file(opts)` | `accept?: string`, `preview?: 'image'`, `maxSize?: number` — see [Files & images](#files-images) |
-
-### Common options
-
-```ts
-interface FieldCommonOptions<T> {
-  required?: boolean;
-  default?: T;
-  unique?: boolean;
-  indexed?: boolean;
-  sensitive?: boolean;
-  writeAs?: string;
-  displayText?: string;
+@table("customers")
+@console(#{ displayField: "name" })
+model Customer {
+  @maxLength(255) name: string;
+  @unique @indexed @maxLength(320) email: string;
 }
 ```
 
-- **`required`** and **`default`** are mutually exclusive — a field with a default is never absent, so declaring both throws at definition time.
-- **`indexed`** gates whether a field can appear in `?filter=` or `?sort=` on the REST API (see [REST API](/docs/router)) — and, for a `string`/`text` field, whether the console's list-view search box can find it (see [Console](/docs/console#list-view)).
-- **`sensitive`** marks a field as stored but stripped from every HTTP response — e.g. a password hash.
-- **`writeAs`** is for a field written under a different, undeclared input key. For example, a `secretHash` column declares `writeAs: 'secret'` because a pipeline function derives the real column from a plaintext `secret` key that never appears in `fields`. On a `sensitive` field or an operation param (like `User`'s `setPassword`), it also makes the console render a password input. The console form reads this to know which key to submit under.
-- **`displayText`** is the label shown for this field in console list-view column headers and form labels; when omitted it defaults to the field key humanized (e.g. `roleId` -> "Role Id").
+`ratchet generate` compiles every `*.tsp` file under `modelsDir` as one program, so models reference each other across files. A mistake — a wrong field type, a missing implementation, an unknown field in `displayField` — is a compile error naming the file and line. The compiler runs at codegen time only: it writes `.ratchet/models.ts`, and the running server never loads it.
+
+The argument of `@table("customers")` is both the table name and the `/api/:model` route segment — there's no auto-pluralization. The TypeSpec model's own name (`Customer`) is what you import from `.ratchet/registry.js`.
+
+<Callout>
+`*.model.ts` files calling `defineModel()` are no longer scanned: `ratchet generate` fails and names each one. Port them to `.tsp` as described below. (`defineModel` itself is still exported from `@egig/ratchet/core`, for plugins' models and the framework's own builders.)
+</Callout>
+
+## Field types
+
+A property's TypeSpec type picks the column. `?` makes it optional; `= value` gives it a default. A property with neither is required, and a field with a default is never absent.
+
+| Declaration | Column |
+|---|---|
+| `name: string` | `string` — cap it with `@maxLength(255)` |
+| `body: Text` | `text` (long free text, hidden in console tables by default) |
+| `stock: int32` | `integer` (any TypeSpec integer type) |
+| `@precision(10, 2) price: decimal` | `decimal` — `@precision` is required |
+| `active: boolean` | `boolean` |
+| `publishedAt: utcDateTime` | `datetime` |
+| `status: "draft" \| "active"` | `enum` — a union of string literals, or a string `enum` |
+| `settings: JsonObject` | `json` — see [JSON fields](#json-fields) |
+| `categoryId: Category` | `reference` — see [Relations](#relations) |
+| `parentId?: Category` + `@tree` | self-referencing parent pointer — see [Tree / hierarchy fields](#tree-hierarchy-fields) |
+| `avatar?: File` | `file` — see [Files & images](#files-images) |
+| `tags: Tag[]` + `@manyToMany` | many-to-many — see [Many-to-many relations](#many-to-many-relations) |
+| `target: ModelRef`, `action: ActionRef`, `column: FieldRef` | names of a model / operation / field, validated at request time (`@allowWildcard` also offers `*`) |
+
+Floats, `bytes` and plain-date types aren't supported. A `scalar Slug extends string` of your own works like `string`, including an inherited `@maxLength`.
+
+```tsp
+@table("products")
+model Product {
+  @maxLength(255) name: string;
+  @precision(10, 2) price: decimal;
+  stock: int32 = 0;
+  status: "draft" | "active" = "draft";
+  notes?: Text;
+}
+```
+
+A `/** doc comment */` on a property becomes its `description`; use `//` for prose that shouldn't.
+
+### Field decorators
+
+```tsp
+@unique @indexed @sensitive @hideInTable @displayText("Label") @writeAs("key")
+```
+
+- **`@unique`** adds a unique constraint.
+- **`@indexed`** gates whether a field can appear in `?filter=` or `?sort=` on the REST API (see [REST API](/docs/router)) — and, for a `string`/`Text` field, whether the console's list-view search box can find it (see [Console](/docs/console#list-view)).
+- **`@sensitive`** marks a field as stored but stripped from every HTTP response — e.g. a password hash.
+- **`@writeAs("key")`** is for a field written under a different, undeclared input key. For example, a `secretHash` column declares `@writeAs("secret")` because a pipeline function derives the real column from a plaintext `secret` key that never appears in the fields. On a `@sensitive` field or an operation parameter (like `User`'s `setPassword`), it also makes the console render a password input.
+- **`@displayText("...")`** is the label shown for this field in console list-view column headers and form labels; when omitted it defaults to the field name humanized (e.g. `roleId` -> "Role Id").
+- **`@hideInTable`** / **`@hideInTable(false)`** overrides whether the field is a column in the console list view.
+- **`@custom("name")`** tags the field with a name the console client can key a custom editor off of.
+
+## JSON fields
+
+A `JsonObject` (or any `Record<T>`) property is a JSON column — `jsonb` on Postgres, JSON text on SQLite. `= #{}` is an empty default.
+
+```tsp
+@table("roles")
+model Role {
+  @unique @maxLength(100) name: string;
+  @jsonSchema("#permissionsSchema") permissions: JsonObject = #{};
+}
+```
+
+`@jsonSchema` validates the value on every write with a [Zod](https://zod.dev) schema exported from a `.ts` file. `"#permissionsSchema"` means the export of that name in the `.ts` file next to the `.tsp` (`role.ts` for `role.tsp`); `"./schemas.ts#permissionsSchema"` points elsewhere, relative to the `.tsp`. The shape lives in code because a Zod schema can carry refinements a declarative language can't; the compiler only checks that the export exists.
+
+```ts
+// role.ts
+import { z } from 'zod';
+export const permissionsSchema = z.record(z.string(), z.boolean());
+```
+
+A JSON field is not allowed as an operation parameter.
 
 ## Files & images
 
-```ts
-avatar: field.file({ preview: 'image' }),       // accept defaults to 'image/*'
-resume: field.file({ accept: 'application/pdf', maxSize: 5 * 1024 * 1024 }),
+```tsp
+avatar?: File;                                                                  // plain upload
+@file(#{ preview: "image" }) cover?: File;                                      // accept defaults to "image/*"
+@file(#{ accept: "application/pdf", maxSize: 5242880 }) resume?: File;
 ```
 
-A `file` field stores a reference (`{ key, filename, mimeType, size }`, jsonb), not the bytes — the actual blob lives in whatever [flystorage](https://flystorage.dev) `FileStorage` the app passes to `createApiRouter(registry, db, storage)`. Under `ratchet serve` this is built automatically from an optional `storage` key in `ratchet.config.ts`:
+A `File` field stores a reference (`{ key, filename, mimeType, size }`, jsonb), not the bytes — the actual blob lives in whatever [flystorage](https://flystorage.dev) `FileStorage` the app passes to `createApiRouter(registry, db, storage)`. Under `ratchet serve` this is built automatically from an optional `storage` key in `ratchet.config.ts`:
 
 ```ts
 export default defineConfig({
@@ -81,20 +121,21 @@ export default defineConfig({
 
 `accept` (a comma-separated list of mime types/`type/*` wildcards) is checked against the upload's *sniffed* bytes, never the client-declared Content-Type. `preview: 'image'` turns on thumbnail rendering in the console and defaults `accept` to `'image/*'` when `accept` is omitted. A record's own API response never exposes the raw storage `key` — it's rewritten to a `url` pointing at `GET /api/:model/:id/:field`, which streams the blob back after the same lookup `GET /api/:model/:id` does (so a soft-deleted record's file 404s too). Replacing a field's value deletes the old blob from storage after the write commits; a soft-removed record's files are left alone, matching how a soft-deleted row keeps its other data.
 
-Only the `is` filter operator applies to a `file` field (`?filter=[["avatar","is",null]]` — has/doesn't have a file); there's no sort or equality, since the value is an object.
+Only the `is` filter operator applies to a `File` field (`?filter=[["avatar","is",null]]` — has/doesn't have a file); there's no sort or equality, since the value is an object.
 
 ## Relations
 
-A `field.reference(targetModel, opts)` column must have a key ending in `Id` (e.g. `customerId`) — that suffix lets `?include=` derive the relation name by stripping it:
+A property typed as another `@table` model is a foreign key. Its name must end in `Id` (e.g. `customerId`) — that suffix lets `?include=` derive the relation name by stripping it. The type is the model itself, not a string, so a typo is a compile error:
 
-```ts
-export const Invoice = defineModel('invoices', {
-  fields: {
-    customerId: field.reference('customers', { required: true, indexed: true }),
-    // ...
-  },
-});
+```tsp
+@table("invoices")
+model Invoice {
+  @indexed customerId: Customer;
+  // ...
+}
 ```
+
+To reference a table the framework owns, use `Auth.User` or `Auth.Role` (`ownerId?: Auth.User`).
 
 ```
 GET /api/invoices?include=customer
@@ -104,33 +145,31 @@ Nested/dot-chained includes (`include=customer.company`) are rejected, not silen
 
 ## Tree / hierarchy fields
 
-`field.tree(opts)` declares a parent-pointer hierarchy on the model itself — a `Category` whose
+`@tree` on a property typed as its own model declares a parent-pointer hierarchy — a `Category` whose
 `parentId` points at another `Category`, a Chart-of-Accounts `Account` nested under a parent
-`Account`, an org chart's `Employee.managerId`. It's a self-referencing `field.reference()` in
-storage terms (a nullable uuid FK, `key` ending in `Id`), but declared as its own kind so the
+`Account`, an org chart's `Employee.managerId`. It's a self-referencing foreign key in
+storage terms (a nullable uuid FK, name ending in `Id`), but declared as its own kind so the
 console renders a tree-aware picker instead of a flat dropdown, and so writes get cycle protection
-that a plain `reference` doesn't:
+that a plain reference doesn't:
 
-```ts
-export const Category = defineModel('categories', {
-  fields: {
-    name: field.string({ required: true }),
-    parentId: field.tree({ indexed: true }),
-  },
-  console: { displayField: 'name' },
-});
+```tsp
+@table("categories")
+@console(#{ displayField: "name" })
+model Category {
+  name: string;
+  @tree @indexed parentId?: Category;
+}
 ```
 
-A model may declare at most one `field.tree()` — `defineModel()` throws if a second one is added.
-Unlike `field.reference()`, its target model is never passed explicitly (it's always the declaring
-model itself) and it's never `required`/`unique`: a root node's parent is simply `null`.
+A model may declare at most one `@tree` property, and it must be optional — a root node's parent is
+simply `null`. It is never `unique`.
 
 ```
 GET /api/categories?include=parent
 PATCH /api/categories/:id { "parentId": null }   // promote to a root node
 ```
 
-`?include=` and `?filter=`/`?sort=` (when `indexed: true`) work exactly like `reference`'s. Every
+`?include=` and `?filter=`/`?sort=` (when `@indexed`) work exactly like a plain reference's. Every
 write is checked for cycles before it commits — reparenting a node under itself or under one of its
 own descendants is rejected with a `TREE_CYCLE` error rather than silently corrupting the
 hierarchy. There's no built-in "fetch the whole tree" or "list descendants" endpoint; a consumer
@@ -143,16 +182,18 @@ either way.
 
 ## Many-to-many relations
 
-`field.manyToMany(targetModel, opts)` declares a many-to-many relation, backed by an
+`@manyToMany` on a `Target[]` property declares a many-to-many relation, backed by an
 auto-generated junction table rather than a column on either model:
 
-```ts
-export const Post = defineModel('posts', {
-  fields: {
-    title: field.string({ required: true }),
-    tags: field.manyToMany('tags'),
-  },
-});
+```tsp
+@table("posts")
+model Post {
+  title: string;
+  @manyToMany tags: Tag[];
+}
+
+@table("tags")
+model Tag { label: string; }
 ```
 
 Declare it once, on either side — both directions are queryable with no matching declaration
@@ -163,7 +204,7 @@ GET /api/posts/:id?include=tags   # tags: Tag[]
 GET /api/tags/:id?include=posts   # posts: Post[]  — reverse direction, `Tag` declared nothing
 ```
 
-Unlike `reference`, the relation is invisible on a bare `GET` — it only appears once
+Unlike a plain reference, the relation is invisible on a bare `GET` — it only appears once
 `?include=`d — and it's never in `?filter=`/`?sort=` the normal way (there's no column). Instead
 it gets one dedicated filter operator, `has`, which reuses the normal `?filter=` group syntax for
 AND/OR across multiple tags:
@@ -191,11 +232,15 @@ its shape is fully generated, migrated, and inspectable in `schema.ts`), but acc
 relation is governed entirely by `Post`'s own `create`/`update`/`read` permission grants, the same
 as any other field.
 
-Not yet supported: a self-referential relation (`targetModel` equal to the declaring model),
+Not yet supported: a self-referential relation (the array's element type being the declaring model itself),
 explicit ordering on the relation, extra columns on the junction row beyond the two FK columns,
 and creating a new target row inline from the console's tag-picker (it only picks from existing
 rows) — an app that needs any of these can hand-write its own join model with two `reference`
-columns instead of using `field.manyToMany()`.
+columns instead of using `@manyToMany`.
+
+### One-to-many
+
+`@referenceToMany` on a `Target[]` property is the parent side of a one-to-many: storage is a single foreign-key column on the *target* model (`<declaringModelName>Id` by default, or the column named by `@referenceToMany("ownerId")`), generated by codegen and surfaced on the target as a normal reference. The console form is a multi-select on the parent. The more common shape is still a plain foreign key on the child — an `OrderItem` with its own `orderId: Order` — browsed filtered by parent.
 
 ## Operations
 
@@ -209,37 +254,53 @@ Every model gets `create`, `update`, and `remove` operations, each a [pipeline](
 }
 ```
 
-Override any subset:
+Override any subset by declaring the operation in an `@operations(Model)` interface and exporting a pipeline of the same name from the `.ts` file next to the `.tsp`:
+
+```tsp
+// invoice.tsp
+@table("invoices")
+model Invoice {
+  @indexed customerId: Customer;
+  @precision(10, 2) amount: decimal;
+  @indexed status: "draft" | "sent" | "paid" = "draft";
+  notes?: Text;
+}
+
+@operations(Invoice)
+interface InvoiceOps {
+  create(): Invoice;
+  update(): Invoice;
+}
+```
 
 ```ts
-import { z } from 'zod';
-import { defineModel, field, pipe, validate, persist } from '@egig/ratchet/core';
+// invoice.ts
+import { pipe, validate, persist } from '@egig/ratchet/core';
 import { checkStock, applyDiscount, notify } from '../logic/invoice.js';
 
-export const Invoice = defineModel('invoices', {
-  fields: {
-    customerId: field.reference('customers', { required: true, indexed: true }),
-    amount: field.decimal({ precision: 10, scale: 2, required: true }),
-    status: field.enum(['draft', 'sent', 'paid'], { default: 'draft', indexed: true }),
-    notes: field.text({ required: false }),
-    metadata: field.json({ schema: z.object({ source: z.string() }).optional() }),
-  },
-  operations: {
-    create: pipe(validate, checkStock, applyDiscount, persist, notify),
-    update: pipe(validate, checkStock, persist),
-    remove: pipe(persist.remove),
-  },
-});
+export const create = pipe(validate, checkStock, applyDiscount, persist, notify);
+export const update = pipe(validate, checkStock, persist);
+```
+
+`create`, `update` and `remove` are optional in the interface; listing one without an export just keeps the default. Operations beyond these three are covered in [Custom Operations](/docs/custom-operations), including how `@bind` points an operation at a differently named export or file.
+
+## API options
+
+```tsp
+@api(#{ public: true })     // no auth/permission gate on any route
+@api(#{ hidden: true })     // not served by the generic /api/:model router
+@api(#{ ownerField: "userId" })
 ```
 
 ## Console options
 
-```ts
-interface ConsoleModelOptions {
-  hidden?: boolean;      // excluded from the console sidebar and metadata endpoint entirely
-  label?: string;         // sidebar/heading text; defaults to a capitalized `name`
-  displayField?: string; // field shown in reference dropdowns and list titles; defaults to the first string field, or 'id'
-}
+```tsp
+@console(#{ label: "Orders", displayField: "customerName" })
+// hidden?: boolean       — excluded from the console sidebar and metadata endpoint entirely
+// label?: string         — sidebar/heading text; defaults to a capitalized table name
+// displayField?: string  — field shown in reference dropdowns and list titles; must be one of the
+//                          model's fields (checked at compile time); defaults to the first string
+//                          field, or 'id'
 ```
 
 See [Console](/docs/console) for how these are consumed — including how a model's folder location under `modelsDir` groups it into a Domain in the console sidebar.

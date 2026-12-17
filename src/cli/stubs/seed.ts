@@ -1,8 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { defineSeed } from '@egig/ratchet/core';
-import { Category } from './models/shop/category.model.js';
-import { Product } from './models/shop/product.model.js';
-import { Page } from './models/website/page.model.js';
+import { Category, Product, Page } from './.ratchet/registry.js';
 
 /**
  * Sample data, so the site and console aren't empty on first run. `bun run dev` runs this after

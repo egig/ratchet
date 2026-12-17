@@ -3,58 +3,73 @@ title: Custom Operations
 description: Named actions like `lock`/`unlock`, built from the same pipeline primitives.
 ---
 
-Every model gets three builtin operations — `create`, `update`, `remove` — dispatched by the generic router. A **custom operation** is a fourth (fifth, sixth, ...) named operation a model declares itself, for a convenient action that's really just a specific write in disguise — the canonical example is a `lock`/`unlock` button that's really an `update` with `locked` set to a fixed value. The framework's own `Workspace` model (`src/workspace/models/workspace.model.ts`) is a real, worked example of exactly this pattern.
+Every model gets three builtin operations — `create`, `update`, `remove` — dispatched by the generic router. A **custom operation** is a fourth (fifth, sixth, ...) named operation a model declares itself, for a convenient action that's really just a specific write in disguise — the canonical example is a `lock`/`unlock` button that's really an `update` with `locked` set to a fixed value.
+
+An operation is declared with TypeSpec's `op` syntax in an `@operations(Model)` interface, and implemented by the **same-named export** of the `.ts` file next to the `.tsp`:
+
+```tsp
+// document.tsp
+import "@egig/ratchet";
+using Ratchet;
+
+@table("documents")
+model Document {
+  title: string;
+  locked: boolean = false;
+}
+
+@operations(Document)
+interface DocumentOps {
+  /** Lock this document against edits. */
+  lock(): Document;
+
+  @opConsole(#{ label: "Unlock", placement: #["row"], visibleWhen: #{ field: "locked", equals: true } })
+  unlock(): Document;
+}
+```
 
 ```ts
-import { defineModel, field } from '@egig/ratchet/core';
+// document.ts
 import { presetFields } from '@egig/ratchet/auth';
 
-export const Document = defineModel('documents', {
-  fields: {
-    title: field.string({ required: true }),
-    locked: field.boolean({ default: false }),
-  },
-  operations: {
-    lock: presetFields({ locked: true }),
-    unlock: {
-      pipeline: presetFields({ locked: false }),
-      console: { label: 'Unlock', placement: ['row'], visibleWhen: { field: 'locked', equals: true } },
-    },
-  },
-});
+export const lock = presetFields({ locked: true });
+export const unlock = presetFields({ locked: false });
 ```
 
 This gets you, for free: `POST /api/documents/:id/lock` and `/unlock`, a `resource:lock`/`resource:unlock` permission target the console's permission editor already lists, and — once the model's field grants also cover `locked` (see [Permissions](#permissions) below) — a "Lock"/"Unlock" button in the console's row actions.
 
 ## Declaring one
 
-A custom operation is an extra key in `operations`, alongside `create`/`update`/`remove`. Its value is either:
+An operation is a member of the interface; its implementation is a `PipelineFn` export. The compiler checks the binding when `ratchet generate` runs: a declared operation with no matching export is an error naming the file, so a typo can't ship. The doc comment on the operation becomes its `description`.
 
-- a plain `PipelineFn` — a fully custom operation, no params, default console presentation, or
-- a `CustomOperationDefinition`: `{ pipeline, params?, console? }`.
+- By convention the implementation is the export named like the operation in `<tspname>.ts`, next to the `.tsp` that declares the interface.
+- `@bind("./logic/documents.ts#lockDocument")` overrides either half: `"#name"` keeps the file and changes the export, `"./file.ts"` keeps the name and changes the file, `"./file.ts#name"` sets both. The path is relative to the `.tsp`.
+- `create`, `update` and `remove` may also be listed — then an export of that name replaces the default pipeline; with no export they keep it (see [Operations](/docs/models#operations)).
 
-`create`, `update`, `remove`, `read`, `upload`, and `*` are reserved — `defineModel` throws if you try to name a custom operation one of these (the first three already have a fixed meaning; `read`/`*` are reserved by the permission system; `upload` would collide with `POST /:model/:field/upload`).
+`read`, `query`, `upload`, and `*` are reserved, and so are `create`/`update`/`remove` as *custom* names — the compiler rejects them.
 
 ### `presetFields` — the common case
 
-`presetFields(values, opts?)` (from `ratchet/auth`) builds a `PipelineFn` that merges `values` on top of whatever's already in `ctx.input`, checks the combined set against the caller's field-write permission (see below), then runs it through the same `validate` + `persist` any `update` uses. `opts.permissionAction` (default `'update'`) lets you check against a different action's field grants if your model's base write isn't a plain update.
+`presetFields(values, opts?)` (from `@egig/ratchet/auth`) builds a `PipelineFn` that merges `values` on top of whatever's already in `ctx.input`, checks the combined set against the caller's field-write permission (see below), then runs it through the same `validate` + `persist` any `update` uses. `opts.permissionAction` (default `'update'`) lets you check against a different action's field grants if your model's base write isn't a plain update.
 
 For anything beyond "write these fixed fields," write your own `PipelineFn` — a custom operation composes with [`pipe()`](/docs/pipelines) exactly like `create`/`update`/`remove` do, and can do anything a pipeline function can: call `persist`/`persist.remove`, call an external API, send an email, or not touch the database at all.
 
 ### Params
 
-A no-arg operation (like `lock`/`unlock`) is a plain trigger — `POST` with no body. An operation that needs input declares `params` with the same `field.*()` builder DSL used for model fields:
+A no-arg operation (like `lock`/`unlock`) is a plain trigger — `POST` with no body. An operation that needs input declares **parameters**, which follow the same rules as model fields (types, `?`, `= default`, `@maxLength`, `@sensitive`, `@writeAs`, `@displayText`):
 
-```ts
-operations: {
-  reject: {
-    pipeline: presetFields({ status: 'rejected' }),
-    params: { reason: field.string({ required: true }) },
-  },
-},
+```tsp
+@operations(Document)
+interface DocumentOps {
+  reject(@maxLength(500) reason: string): Document;
+}
 ```
 
-The request body is validated against `params` the same way a `create` body is validated against a model's fields (`buildParamsSchema`, mirroring `buildCreateSchema`) — an invalid or missing required param 400s with `VALIDATION_ERROR` before the pipeline ever runs. Whatever validates successfully lands in `ctx.input`, merged with any preset values `presetFields` adds on top.
+```ts
+export const reject = pipe(/* uses ctx.input.reason */);
+```
+
+The request body is validated against the parameters the same way a `create` body is validated against a model's fields — an invalid or missing required param 400s with `VALIDATION_ERROR` before the pipeline ever runs. Whatever validates successfully lands in `ctx.input`. Relations and JSON fields aren't allowed as parameters.
 
 ## The route
 
@@ -82,20 +97,21 @@ If your pipeline doesn't perform a field-shaped write at all (an operation that 
 
 ## Console rendering
 
-`CustomOperationDefinition.console` controls how an operation shows up in the generated admin console:
+`@opConsole(#{ ... })` on an operation controls how it shows up in the generated admin console:
 
-```ts
-console?: {
-  label?: string;                          // default: the operation's key, humanized
-  confirm?: boolean | string;              // shows a confirm dialog before calling it
-  placement?: ('row' | 'detail' | 'bulk')[]; // default: ['row']
-  visibleWhen?: { field: string; equals?: unknown; notEquals?: unknown; in?: readonly unknown[] };
-}
+```tsp
+@opConsole(#{
+  label: "Cancel order",                       // default: the operation name, humanized
+  confirm: "Cancel this order and restock?",   // true = generic confirm dialog; a string = that message
+  placement: #["row", "detail"],               // "row" | "detail" | "bulk"; default ["row"]
+  visibleWhen: #{ field: "status", in: #["pending", "paid"] },  // exactly one of equals / notEquals / in
+})
+cancel(): Order;
 ```
 
-- **`placement`** — `'row'` puts a button in the list view's row actions (next to Edit/Delete); `'detail'` adds it to the record's edit page. `'bulk'` is reserved for a param-less operation applied to every selected row — `defineModel` rejects `placement: ['bulk']` on an operation that also declares `params`.
+- **`placement`** — `'row'` puts a button in the list view's row actions (next to Edit/Delete); `'detail'` adds it to the record's edit page. `'bulk'` is reserved for a param-less operation applied to every selected row — the compiler rejects `placement: #["bulk"]` on an operation that also declares parameters.
 - **`visibleWhen`** — a single-field comparison evaluated against the row's current data, so `lock` and `unlock` can each show only when relevant (`locked === false` / `locked === true`) instead of both always being visible. This has to stay a small, JSON-serializable rule rather than arbitrary code — console metadata crosses the wire as JSON, the same reason a model's own field metadata never carries a live Zod schema.
 - **`confirm`** — `true` shows a generic confirm dialog, a string shows that message instead. Has no effect on a param-taking operation, since its param modal's own Submit button already doubles as the confirmation step.
 - **Params** render as a small modal form (built the same way the create/update form is, including file uploads and reference dropdowns) instead of firing immediately — see [Params](#params) above.
 
-An operation with no `console` block at all still renders — as a row-action button labeled from its key, no confirm, no visibility condition. `console` only customizes the default, it isn't required to opt in.
+An operation with no `@opConsole` at all still renders — as a row-action button labeled from its key, no confirm, no visibility condition. `@opConsole` only customizes the default, it isn't required to opt in.

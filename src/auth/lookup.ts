@@ -5,7 +5,7 @@ import { rowToCamelCase } from '../core/naming.js';
 
 /**
  * Raw `sql` queries against the built-in auth tables, deliberately independent of
- * `ModelDefinition`/`persistence.ts` — `src/auth/models/*.model.ts` reference these pipeline
+ * `ModelDefinition`/`persistence.ts` — `src/auth/models/*.ts` reference these pipeline
  * fns (`requireAuth`/`requirePermission`) inside their own `operations` config, so resolving a
  * lookup through the model objects themselves would be circular. Table/column names are the
  * framework's own fixed built-in schema, not derived from user models.
@@ -73,7 +73,7 @@ export interface ActionGrant {
 export type RolePermissions = Record<string, Record<string, ActionGrant>>;
 
 /** Reads one role's entire grant tree off its `permissions` jsonb column (`Role.permissions`,
- * src/auth/models/role.model.ts) — no junction table. Defaults to `{}` (no grants at all) for a
+ * src/auth/models/role.tsp) — no junction table. Defaults to `{}` (no grants at all) for a
  * user with no role. */
 export async function listPermissionsForRole(db: AnyDb, roleId: string): Promise<RolePermissions> {
   const rows = await db.execute(

@@ -7,7 +7,7 @@ export interface ScannedForm {
    * a framework builtin (mirrors `ScannedModel.filePath`, scan.ts). */
   filePath: string;
   /** the model this form replaces, taken from the filename itself (`customers.form.tsx` ->
-   * `'customers'`) — mirrors `*.model.ts`/`*.domain.ts`, neither of which need their file
+   * `'customers'`) — mirrors `*.tsp`/`*.domain.ts`, neither of which need their file
    * contents inspected to know what they declare either. Unlike those, a `.form.tsx` file is
    * never `import()`-ed by codegen (it's a React component meant for the browser bundle, not the
    * Node process `ratchet generate` runs in) — the filename is the only signal we need, and
@@ -33,7 +33,7 @@ async function findFormFiles(modelsDir: string): Promise<string[]> {
 
 /** Collects every `models/**\/*.form.tsx` file's target model name from its filename. Does *not*
  * validate the result — `generate()` runs `assertNoDuplicateFormModels`/`assertFormModelsResolve`
- * itself once the whole list is in hand, mirroring `scanModels`/`scanDomains`. */
+ * itself once the whole list is in hand, mirroring `scanTspModels`/`scanDomains`. */
 export async function scanForms(modelsDir: string): Promise<ScannedForm[]> {
   const files = await findFormFiles(modelsDir);
   return files.map((filePath) => ({
@@ -56,7 +56,7 @@ export function assertNoDuplicateFormModels(scanned: ScannedForm[]): void {
 }
 
 /** A `<name>.form.tsx`'s `name` must be a real model's name (the same identifier `defineModel()`
- * was called with, e.g. `'customers'`) — not the `.model.ts` file's own basename, and not its
+ * was called with, e.g. `'customers'`) — not the `.tsp` file's own basename, and not its
  * export name. Catches a typo the same way `assertReferencesResolve` (scan.ts) does for a
  * `field.reference()` target. */
 export function assertFormModelsResolve(scanned: ScannedForm[], knownModelNames: Set<string>): void {

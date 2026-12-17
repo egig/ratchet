@@ -51,16 +51,16 @@ Using Postgres or Turso instead of the local SQLite file? See [Database](/docs/d
 
 ## Define a model
 
-`models/example.model.ts` (written by `init`):
+`models/example.tsp` (written by `init`):
 
-```ts
-import { defineModel, field } from '@egig/ratchet/core';
+```tsp
+import "@egig/ratchet";
+using Ratchet;
 
-export const Example = defineModel('examples', {
-  fields: {
-    name: field.string({ required: true, maxLength: 255 }),
-  },
-});
+@table("examples")
+model Example {
+  @maxLength(255) name: string;
+}
 ```
 
 See [Models & Fields](/docs/models) for the full field vocabulary and how relations, defaults, and console options work.
@@ -79,7 +79,7 @@ bun run serve        # boot the API + console
 - `/api/:model` — the generic REST router, one route family for every model
 - `/console` — the generated console SPA (customize with `consolePath`; registered last since it can be mounted at `/`, see [Console](/docs/console))
 
-For local iteration, `bun run dev` watches `models/**/*.model.ts` and on every change regenerates, runs `drizzle-kit push`, and restarts the dev server — faster than the migration-file workflow, intended for development only.
+For local iteration, `bun run dev` watches `models/**/*.tsp` (and the `.ts` files beside them) and on every change regenerates, runs `drizzle-kit push`, and restarts the dev server — faster than the migration-file workflow, intended for development only.
 
 Visit the console (`/console` by default) and you'll land on a one-time setup screen to create the root admin. This only works in development — in production, `/setup` 404s unconditionally so it never reveals whether a root admin exists yet. Bootstrap the first admin there with [`ratchet create-admin`](/docs/cli#ratchet-create-admin) instead, which writes directly to the database. Set `env: 'production'` in `ratchet.config.ts` (or `NODE_ENV=production`) to opt into that behavior.
 

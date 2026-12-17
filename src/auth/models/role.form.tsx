@@ -6,7 +6,7 @@
  * `roles.form.tsx` takes precedence — see `generate()`, src/codegen/generate.ts).
  *
  * Combines editing the role's own fields with managing its entire `permissions` grant tree
- * (`role.model.ts`) in one Save — a plain `POST`/`PATCH` write like any other field, no custom
+ * (`role.tsp`) in one Save — a plain `POST`/`PATCH` write like any other field, no custom
  * operation involved. Permissions render as a tree of checkboxes, `resource -> action -> field`:
  *
  *   *  (All resources)      <- checking this grants everything; nothing else matters

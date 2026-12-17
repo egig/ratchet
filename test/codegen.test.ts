@@ -10,28 +10,26 @@ import { generate } from '../src/codegen/generate.js';
 const CORE_INDEX_FILE = fileURLToPath(new URL('../src/core/index.ts', import.meta.url));
 const CORE_IMPORT = pathToFileURL(CORE_INDEX_FILE).href;
 
-const CUSTOMER_MODEL = `
-import { defineModel, field } from '${CORE_IMPORT}';
+const LIBRARY = fileURLToPath(new URL('../src/typespec/main.tsp', import.meta.url));
+/** A `.tsp` model file: the library import is prepended, so the body starts at the declarations. */
+const tsp = (body: string) => `import "${LIBRARY}";\nusing Ratchet;\n${body}`;
 
-export const Customer = defineModel('customers', {
-  fields: {
-    name: field.string({ required: true, maxLength: 255 }),
-    email: field.string({ required: true, unique: true, indexed: true, maxLength: 320 }),
-  },
-});
-`;
+const CUSTOMER_MODEL = tsp(`
+@table("customers")
+model Customer {
+  @maxLength(255) name: string;
+  @unique @indexed @maxLength(320) email: string;
+}
+`);
 
-const INVOICE_MODEL = `
-import { defineModel, field } from '${CORE_IMPORT}';
-
-export const Invoice = defineModel('invoices', {
-  fields: {
-    customerId: field.reference('customers', { required: true, indexed: true }),
-    amount: field.decimal({ precision: 10, scale: 2, required: true }),
-    status: field.enum(['draft', 'sent', 'paid'], { default: 'draft', indexed: true }),
-  },
-});
-`;
+const INVOICE_MODEL = tsp(`
+@table("invoices")
+model Invoice {
+  @indexed customerId: Customer;
+  @precision(10, 2) amount: decimal;
+  @indexed status: "draft" | "sent" | "paid" = "draft";
+}
+`);
 
 async function writeModelsDir(files: Record<string, string>): Promise<string> {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'ratchet-models-'));
@@ -49,8 +47,8 @@ describe('generate() against a self-contained model fixture', () => {
 
   beforeEach(async () => {
     modelsDir = await writeModelsDir({
-      'customer.model.ts': CUSTOMER_MODEL,
-      'invoice.model.ts': INVOICE_MODEL,
+      'customer.tsp': CUSTOMER_MODEL,
+      'invoice.tsp': INVOICE_MODEL,
     });
     generatedDir = await mkdtemp(path.join(os.tmpdir(), 'ratchet-gen-'));
   });
@@ -136,9 +134,9 @@ describe('generate() against a self-contained model fixture', () => {
     );
     for (const name of ['User', 'Role', 'Session']) {
       expect(registrySrc).toContain(`domain: "auth"`);
-      expect(registrySrc).toContain(`export const ${name} = { ..._${name}, console: { ..._${name}.console, domain: "auth" } };`);
+      expect(registrySrc).toContain(`export const ${name}: ModelDefinition = { ..._${name}, console: { ..._${name}.console, domain: "auth" } };`);
     }
-    // a flat, non-domain user model (customer.model.ts, invoice.model.ts) stays a plain re-export.
+    // a flat, non-domain user model (customer.tsp, invoice.tsp) stays a plain re-export.
     expect(registrySrc).toContain('export { Customer } from');
     expect(registrySrc).toContain('export { Invoice } from');
   });
@@ -155,12 +153,10 @@ describe('generate() against a self-contained model fixture', () => {
 
   it('a model declared under a modelsDir subdirectory is assigned that folder name as its Domain', async () => {
     const domainModelsDir = await writeModelsDir({
-      'billing/invoice.model.ts': `
-        import { defineModel, field } from '${CORE_IMPORT}';
-        export const Invoice = defineModel('invoices', {
-          fields: { amount: field.decimal({ precision: 10, scale: 2, required: true }) },
-        });
-      `,
+      'billing/invoice.tsp': tsp(`
+        @table("invoices")
+        model Invoice { @precision(10, 2) amount: decimal; }
+      `),
     });
     try {
       await generate({ modelsDir: domainModelsDir, generatedDir });
@@ -168,6 +164,8 @@ describe('generate() against a self-contained model fixture', () => {
         fs.readFile(path.join(generatedDir, 'registry.ts'), 'utf8'),
       );
       expect(registrySrc).toContain(`console: { ..._Invoice.console, domain: "billing" } };`);
+      // annotated, so an app's `declaration: true` tsc run can name the type (TS2742 otherwise)
+      expect(registrySrc).toContain('export const Invoice: ModelDefinition =');
     } finally {
       await rm(domainModelsDir, { recursive: true, force: true });
     }
@@ -181,15 +179,12 @@ describe('generate() against a self-contained model fixture', () => {
     expect(schemaSrc).toContain("pgTable('ratchet_domain_settings'");
   });
 
-  it('emits Domain Settings (a *.domain.ts under a matching modelsDir subdirectory) to domains.ts', async () => {
+  it('emits Domain Settings (a @domainSettings model in a modelsDir subfolder) to domains.ts, named after the folder', async () => {
     const domainModelsDir = await writeModelsDir({
-      'auth/settings.domain.ts': `
-        import { defineDomain, field } from '${CORE_IMPORT}';
-        export const AuthSettings = defineDomain('auth', {
-          label: 'Authentication',
-          settings: { sessionTtlDays: field.integer({ default: 7 }) },
-        });
-      `,
+      'auth/settings.tsp': tsp(`
+        @domainSettings(#{ label: "Authentication", consoleMenu: #[#{ label: "Sessions", to: "/sessions" }] })
+        model AuthSettings { sessionTtlDays: int32 = 7; }
+      `),
     });
     try {
       const { domainCount } = await generate({ modelsDir: domainModelsDir, generatedDir });
@@ -199,39 +194,81 @@ describe('generate() against a self-contained model fixture', () => {
         fs.readFile(path.join(generatedDir, 'domains.ts'), 'utf8'),
       );
       expect(domainsSrc).toContain('export { AuthSettings }');
+      const modelsSrc = await import('node:fs/promises').then((fs) => fs.readFile(path.join(generatedDir, 'models.ts'), 'utf8'));
+      expect(modelsSrc).toContain('export const AuthSettings = defineDomain("auth"');
+      expect(modelsSrc).toContain('"label": "Authentication"'.replace('"label"', 'label')); // printed as a defineDomain option
+      expect(modelsSrc).toContain('"to": "/sessions"');
+      expect(modelsSrc).toContain('"sessionTtlDays"');
     } finally {
       await rm(domainModelsDir, { recursive: true, force: true });
     }
   });
 
-  it("rejects Domain Settings declared under a folder that doesn't match their own domain name", async () => {
-    const badDomainModelsDir = await writeModelsDir({
-      'billing/settings.domain.ts': `
-        import { defineDomain, field } from '${CORE_IMPORT}';
-        export const AuthSettings = defineDomain('auth', { settings: { x: field.boolean() } });
-      `,
-    });
+  it("rejects Domain Settings at the root of modelsDir — the folder is the Domain's name", async () => {
+    const rootDir = await writeModelsDir({ 'settings.tsp': tsp(`@domainSettings model Loose { x?: string; }`) });
     try {
-      await expect(generate({ modelsDir: badDomainModelsDir, generatedDir })).rejects.toThrow(
-        /must live under 'models\/auth\/'/,
-      );
+      await expect(generate({ modelsDir: rootDir, generatedDir })).rejects.toThrow(/must live in a subfolder of modelsDir/);
     } finally {
-      await rm(badDomainModelsDir, { recursive: true, force: true });
+      await rm(rootDir, { recursive: true, force: true });
     }
   });
 
-  it('rejects a dangling field.reference target before writing any files', async () => {
+  it('rejects a legacy *.domain.ts file, naming it', async () => {
+    const legacyDir = await writeModelsDir({ 'auth/settings.domain.ts': 'export {};' });
+    try {
+      await expect(generate({ modelsDir: legacyDir, generatedDir })).rejects.toThrow(/no longer scanned[\s\S]*settings\.domain\.ts/);
+    } finally {
+      await rm(legacyDir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects two Domain Settings models in one folder', async () => {
+    const dupDir = await writeModelsDir({
+      'auth/a.tsp': tsp(`@domainSettings model A { x?: string; }`),
+      'auth/b.tsp': tsp(`@domainSettings model B { y?: string; }`),
+    });
+    try {
+      await expect(generate({ modelsDir: dupDir, generatedDir })).rejects.toThrow(/duplicate Domain declaration for 'auth'/);
+    } finally {
+      await rm(dupDir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a settings model that is also a table, or has a relation or JSON setting', async () => {
+    for (const [body, pattern] of [
+      [`@table("t") @domainSettings model S { x?: string; }`, /settings-with-table/],
+      [`@table("u") model U { n: string; }\n@domainSettings model S { owner?: U; }`, /relation to another model/],
+      [`@domainSettings model S { blob?: JsonObject; }`, /unsupported-type|Record/],
+    ] as const) {
+      const bad = await writeModelsDir({ 'x/s.tsp': tsp(body) });
+      try {
+        await expect(generate({ modelsDir: bad, generatedDir })).rejects.toThrow(pattern);
+      } finally {
+        await rm(bad, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it('rejects a legacy *.model.ts file, naming it, rather than silently dropping its table', async () => {
+    const legacyDir = await writeModelsDir({ 'old/thing.model.ts': 'export {};' });
+    try {
+      await expect(generate({ modelsDir: legacyDir, generatedDir })).rejects.toThrow(/no longer scanned[\s\S]*thing\.model\.ts/);
+    } finally {
+      await rm(legacyDir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a reference to an undeclared model before writing any files', async () => {
     const badModelsDir = await writeModelsDir({
-      'orphan.model.ts': `
-        import { defineModel, field } from '${CORE_IMPORT}';
-        export const Orphan = defineModel('orphans', {
-          fields: { ownerId: field.reference('nonexistent', { required: true }) },
-        });
-      `,
+      // a TypeSpec reference to an undeclared model fails to compile, naming the file and line
+      'orphan.tsp': tsp(`
+        @table("orphans")
+        model Orphan { ownerId: Nonexistent; }
+      `),
     });
     try {
       await expect(generate({ modelsDir: badModelsDir, generatedDir })).rejects.toThrow(
-        /references unknown model 'nonexistent'/,
+        /Unknown identifier Nonexistent/,
       );
     } finally {
       await rm(badModelsDir, { recursive: true, force: true });
@@ -252,9 +289,9 @@ describe('generate() against a self-contained model fixture', () => {
 
   it("emits a customForms entry for a `<model.name>.form.tsx`, imported by relative path (not the file's own basename)", async () => {
     const formsModelsDir = await writeModelsDir({
-      'customer.model.ts': CUSTOMER_MODEL,
-      // CUSTOMER_MODEL's model name is 'customers' (defineModel('customers', ...)) — the form
-      // file is keyed off that, not off `customer.model.ts`'s own basename.
+      'customer.tsp': CUSTOMER_MODEL,
+      // CUSTOMER_MODEL's model name is 'customers' (`@table("customers")`) — the form
+      // file is keyed off that, not off `customer.tsp`'s own basename.
       'customers.form.tsx': `export default function CustomersForm() { return null; }`,
     });
     try {
@@ -273,7 +310,7 @@ describe('generate() against a self-contained model fixture', () => {
 
   it("a scanned `roles.form.tsx` overrides the builtin RoleForm instead of colliding with it", async () => {
     const formsModelsDir = await writeModelsDir({
-      'customer.model.ts': CUSTOMER_MODEL,
+      'customer.tsp': CUSTOMER_MODEL,
       'roles.form.tsx': `export default function CustomRoleForm() { return null; }`,
     });
     try {
@@ -292,7 +329,7 @@ describe('generate() against a self-contained model fixture', () => {
 
   it('rejects a console form declared for a model that does not exist', async () => {
     const badFormsDir = await writeModelsDir({
-      'customer.model.ts': CUSTOMER_MODEL,
+      'customer.tsp': CUSTOMER_MODEL,
       'orphan.form.tsx': `export default function OrphanForm() { return null; }`,
     });
     try {
@@ -306,7 +343,7 @@ describe('generate() against a self-contained model fixture', () => {
 
   it('rejects two console forms declared for the same model', async () => {
     const dupFormsDir = await writeModelsDir({
-      'customer.model.ts': CUSTOMER_MODEL,
+      'customer.tsp': CUSTOMER_MODEL,
       'customers.form.tsx': `export default function A() { return null; }`,
       'billing/customers.form.tsx': `export default function B() { return null; }`,
     });
@@ -331,8 +368,8 @@ describe('generate() against a self-contained model fixture', () => {
 
   it("emits a fieldInputs entry for a `<model>.<field>.input.tsx`, imported by relative path", async () => {
     const fieldInputsModelsDir = await writeModelsDir({
-      'customer.model.ts': CUSTOMER_MODEL,
-      // CUSTOMER_MODEL's model name is 'customers' (defineModel('customers', ...)) with an
+      'customer.tsp': CUSTOMER_MODEL,
+      // CUSTOMER_MODEL's model name is 'customers' (`@table("customers")`) with an
       // 'email' field.
       'customers.email.input.tsx': `export default function CustomersEmailInput() { return null; }`,
     });
@@ -353,7 +390,7 @@ describe('generate() against a self-contained model fixture', () => {
 
   it('rejects a console field input declared for a model that does not exist', async () => {
     const badFieldInputsDir = await writeModelsDir({
-      'customer.model.ts': CUSTOMER_MODEL,
+      'customer.tsp': CUSTOMER_MODEL,
       'orphan.email.input.tsx': `export default function OrphanEmailInput() { return null; }`,
     });
     try {
@@ -367,7 +404,7 @@ describe('generate() against a self-contained model fixture', () => {
 
   it('rejects a console field input declared for a field that does not exist on that model', async () => {
     const badFieldInputsDir = await writeModelsDir({
-      'customer.model.ts': CUSTOMER_MODEL,
+      'customer.tsp': CUSTOMER_MODEL,
       'customers.nickname.input.tsx': `export default function CustomersNicknameInput() { return null; }`,
     });
     try {
@@ -381,7 +418,7 @@ describe('generate() against a self-contained model fixture', () => {
 
   it('rejects two console field inputs declared for the same model+field', async () => {
     const dupFieldInputsDir = await writeModelsDir({
-      'customer.model.ts': CUSTOMER_MODEL,
+      'customer.tsp': CUSTOMER_MODEL,
       'customers.email.input.tsx': `export default function A() { return null; }`,
       'billing/customers.email.input.tsx': `export default function B() { return null; }`,
     });
@@ -396,7 +433,7 @@ describe('generate() against a self-contained model fixture', () => {
 
   it("rejects a *.input.tsx not named '<model>.<field>.input.tsx'", async () => {
     const badFieldInputsDir = await writeModelsDir({
-      'customer.model.ts': CUSTOMER_MODEL,
+      'customer.tsp': CUSTOMER_MODEL,
       'customers.input.tsx': `export default function BadInput() { return null; }`,
     });
     try {

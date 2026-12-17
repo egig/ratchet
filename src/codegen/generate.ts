@@ -1,7 +1,9 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { assertNoDuplicateNames, assertReferencesResolve, scanModels } from './scan.js';
-import { assertDomainMatchesFolder, assertNoDuplicateDomainNames, scanDomains } from './scan-domains.js';
+import { assertNoDuplicateNames, assertNoLegacyModelFiles, assertReferencesResolve } from './scan.js';
+import { scanTsp } from './scan-tsp.js';
+import { generateModelsSource } from './models-gen.js';
+import { assertDomainMatchesFolder, assertNoDuplicateDomainNames, assertNoLegacyDomainFiles } from './scan-domains.js';
 import { assertFormModelsResolve, assertNoDuplicateFormModels, scanForms } from './scan-forms.js';
 import { assertFieldInputsResolve, assertNoDuplicateFieldInputs, scanFieldInputs } from './scan-field-inputs.js';
 import { BUILTIN_DOMAINS, BUILTIN_FORMS, BUILTIN_MODELS, pluginScanEntries } from './builtins.js';
@@ -51,11 +53,14 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
   assertValidPlugins(plugins);
   const fromPlugins = pluginScanEntries(plugins);
 
-  const scanned = [...BUILTIN_MODELS, ...fromPlugins.models, ...(await scanModels(opts.modelsDir))];
+  await assertNoLegacyModelFiles(opts.modelsDir);
+  await assertNoLegacyDomainFiles(opts.modelsDir);
+  const fromTsp = await scanTsp(opts.modelsDir);
+  const scanned = [...BUILTIN_MODELS, ...fromPlugins.models, ...fromTsp.models];
   assertNoDuplicateNames(scanned);
   assertReferencesResolve(scanned);
 
-  const scannedDomains = [...BUILTIN_DOMAINS, ...fromPlugins.domains, ...(await scanDomains(opts.modelsDir))];
+  const scannedDomains = [...BUILTIN_DOMAINS, ...fromPlugins.domains, ...fromTsp.domains];
   assertNoDuplicateDomainNames(scannedDomains);
   assertDomainMatchesFolder(opts.modelsDir, scannedDomains);
 
@@ -78,6 +83,7 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
 
   await mkdir(opts.generatedDir, { recursive: true });
 
+  const modelsSrc = generateModelsSource(scanned, opts.generatedDir, {}, scannedDomains);
   const schemaSrc = generateSchemaSource(scanned, opts.dialect ?? 'postgres');
   const validatorsSrc = generateValidatorsSource(scanned, opts.generatedDir);
   const registrySrc = generateRegistrySource(scanned, opts.generatedDir);
@@ -85,6 +91,7 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
   const customFormsSrc = generateCustomFormsSource(forms, opts.generatedDir);
   const fieldInputsSrc = generateFieldInputsSource(scannedFieldInputs, opts.generatedDir);
 
+  const modelsFile = path.join(opts.generatedDir, 'models.ts');
   const schemaFile = path.join(opts.generatedDir, 'schema.ts');
   const validatorsFile = path.join(opts.generatedDir, 'validators.ts');
   const registryFile = path.join(opts.generatedDir, 'registry.ts');
@@ -93,6 +100,7 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
   const fieldInputsFile = path.join(opts.generatedDir, 'console-field-inputs.ts');
   const consolePluginsFile = path.join(opts.generatedDir, 'console-plugins.ts');
 
+  await writeFile(modelsFile, modelsSrc, 'utf8');
   await writeFile(schemaFile, schemaSrc, 'utf8');
   await writeFile(validatorsFile, validatorsSrc, 'utf8');
   await writeFile(registryFile, registrySrc, 'utf8');
@@ -101,7 +109,7 @@ export async function generate(opts: GenerateOptions): Promise<GenerateResult> {
   await writeFile(fieldInputsFile, fieldInputsSrc, 'utf8');
   await writeFile(consolePluginsFile, generateConsolePluginsSource(plugins), 'utf8');
 
-  const files = [schemaFile, validatorsFile, registryFile, domainsFile, customFormsFile, fieldInputsFile, consolePluginsFile];
+  const files = [modelsFile, schemaFile, validatorsFile, registryFile, domainsFile, customFormsFile, fieldInputsFile, consolePluginsFile];
 
   // The developer's React Router site — only when opted into (`<routesDir>/root.tsx` exists).
   let routeCount = 0;

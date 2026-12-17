@@ -1,9 +1,9 @@
-import { readdirSync, statSync, chmodSync, copyFileSync, cpSync } from 'node:fs';
+import { readdirSync, statSync, chmodSync, copyFileSync, cpSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const SRC_DIRS = ['core', 'cli', 'codegen', 'router', 'server', 'auth', 'plugin', 'testing', 'web', 'console'];
+const SRC_DIRS = ['core', 'cli', 'codegen', 'router', 'server', 'auth', 'plugin', 'testing', 'web', 'console', 'typespec'];
 
 // `ratchet init`'s scaffold source — a verbatim project tree, not framework code. Kept out of the
 // build's entrypoint walk (its .ts/.tsx must not be transformed) and copied wholesale into dist/.
@@ -23,6 +23,9 @@ function walk(dir: string, out: string[]): string[] {
 }
 
 async function main(): Promise<void> {
+  // A stale file in dist/ ships in the package (`files: ["dist"]`) — e.g. a scaffold stub deleted from
+  // src/cli/stubs would still be written out by `ratchet init`.
+  rmSync(path.join(ROOT, 'dist'), { recursive: true, force: true });
   const entrypoints = SRC_DIRS.flatMap((dir) => walk(path.join(ROOT, 'src', dir), []));
 
   // Unbundled — one output file per source file, matching today's dist/ shape (Q2). `external:
@@ -68,6 +71,12 @@ async function main(): Promise<void> {
     path.join(ROOT, 'src', 'console', 'client', 'styles.css'),
     path.join(ROOT, 'dist', 'console', 'client', 'styles.css'),
   );
+
+  // The TypeSpec library's declaration file — `main.tsp` imports `./index.js` (built above), and the
+  // package's `tspMain` points here so `import "@egig/ratchet"` in a `.tsp` file resolves to it.
+  for (const file of ['main.tsp', 'core.tsp', 'auth.tsp']) {
+    copyFileSync(path.join(ROOT, 'src', 'typespec', file), path.join(ROOT, 'dist', 'typespec', file));
+  }
 
   // The `ratchet init` scaffold — copied verbatim so init.ts resolves `../stubs` from
   // dist/cli/commands/ the same way it does from src/cli/commands/.
