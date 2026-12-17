@@ -57,7 +57,7 @@ Supported operators: `=`, `!=`, `>`, `>=`, `<`, `<=`, `in`, `like`, `ilike`, `is
 GET /api/invoices?include=customer
 ```
 
-`include` takes a comma-separated list of relation names, derived by stripping the `Id` suffix from a `field.reference` key (`customerId` -> `customer`). Nested/dot-chained includes (`customer.company`) are rejected outright.
+`include` takes a comma-separated list of relation names, derived by stripping the `Id` suffix from a reference property's name (`customerId` -> `customer`). Nested/dot-chained includes (`customer.company`) are rejected outright.
 
 ### Soft deletes
 

@@ -58,30 +58,29 @@ All require an authenticated session (see [Auth](/docs/auth)) and are driven by 
 
 ## Controlling what shows up
 
-Set these under `console` in `defineModel`:
+Set these with `@console` on the model:
 
-```ts
-export const Session = defineModel('sessions', {
-  fields: { /* ... */ },
-  console: { hidden: true }, // managed only by better-auth (/api/auth/*), not the console CRUD views
-});
+```tsp
+// managed only by better-auth (/api/auth/*), not the console CRUD views
+@table("sessions")
+@console(#{ hidden: true })
+model Session { /* ... */ }
 
-export const Customer = defineModel('customers', {
-  fields: { /* ... */ },
-  console: {
-    label: 'Customers',      // sidebar/heading text; defaults to a capitalized model name
-    displayField: 'name',    // shown in reference dropdowns and list-view titles; defaults to the first string field, or 'id'
-  },
-});
+@table("customers")
+@console(#{
+  label: "Customers",      // sidebar/heading text; defaults to a capitalized model name
+  displayField: "name",    // shown in reference dropdowns and list-view titles; defaults to the first string field, or 'id'
+})
+model Customer { /* ... */ }
 ```
 
-A `field.reference(...)` on a model automatically renders as a dropdown in the generated form, populated from the target model's rows and labeled with its `displayField`. A field with `sensitive: true` (e.g. `Account.password`) never round-trips to the client; one with `writeAs` submits under its declared input key instead of its column name; one with `displayText` uses that as its list/form label instead of a humanized field key (see [Common options](/docs/models#common-options)).
+A reference property (`customerId: Customer`) automatically renders as a dropdown in the generated form, populated from the target model's rows and labeled with its `displayField`. A `@sensitive` field (e.g. `Account.password`) never round-trips to the client; one with `@writeAs` submits under its declared input key instead of its column name; one with `@displayText` uses that as its list/form label instead of a humanized field key (see [Common options](/docs/models#common-options)).
 
 ## List view
 
 Every model's list view has a small toolbar above the table:
 
-- **Search** — a single free-text box, shown whenever the model has at least one field declared `indexed: true` with kind `string` or `text`. It debounces as you type and matches like the REST API's `ilike` filter operator would: case-insensitive, substring, OR'd across every eligible field. **A field that isn't `indexed: true` (or isn't `string`/`text`) is invisible to search**, the same gate that already applies to `?filter=`/`?sort=` (see [Common options](/docs/models#common-options) and [REST API](/docs/router)) — a common field like a `title` or `description` won't be found unless it's indexed.
+- **Search** — a single free-text box, shown whenever the model has at least one field marked `@indexed` with type `string` or `Text`. It debounces as you type and matches like the REST API's `ilike` filter operator would: case-insensitive, substring, OR'd across every eligible field. **A field that isn't `indexed: true` (or isn't `string`/`text`) is invisible to search**, the same gate that already applies to `?filter=`/`?sort=` (see [Common options](/docs/models#common-options) and [REST API](/docs/router)) — a common field like a `title` or `description` won't be found unless it's indexed.
 - **Filter** — the manual clause builder (`field`/`operator`/`value`, with AND/OR groups), unchanged; also gated on `indexed: true`.
 - **Sort** — click a column header for an instant single-key sort (shift-click to add a secondary key), or open the Sort panel to build a multi-level sort and click **Apply**. Only header clicks apply immediately; the panel stages its edits until Apply is clicked.
 - **Columns** — show/hide individual columns. `id` is always shown.
@@ -96,11 +95,11 @@ A **Domain** groups related models — declare a model inside a top-level subdir
 ```
 models/
   auth/
-    user.model.ts       # domain: 'auth'
+    user.tsp            # domain: 'auth'
     settings.domain.ts  # this Domain's settings, below
   billing/
-    invoice.model.ts    # domain: 'billing'
-  customer.model.ts     # no domain — declared at modelsDir's root
+    invoice.tsp         # domain: 'billing'
+  customer.tsp          # no domain — declared at modelsDir's root
 ```
 
 The console sidebar groups a Domain's models under one labeled section, instead of listing every model flat. A model declared directly under `modelsDir`, with no subdirectory, has no Domain and stays outside any section.
@@ -142,11 +141,11 @@ const settings = await getDomainSettings(ctx.db, AuthSettings); // { sessionTtlD
 
 ## Custom forms
 
-Every model gets a create/edit form generated from its `fields` — good enough for most models, but sometimes not (a layout the generated one-field-per-row form can't express, extra client-side logic, a field that isn't really editable in a plain input). Drop in a full replacement by adding a `<name>.form.tsx` under `modelsDir`, where `<name>` is the model's own name (the string passed to `defineModel()`, e.g. `'customers'` — not the `.model.ts` file's basename):
+Every model gets a create/edit form generated from its `fields` — good enough for most models, but sometimes not (a layout the generated one-field-per-row form can't express, extra client-side logic, a field that isn't really editable in a plain input). Drop in a full replacement by adding a `<name>.form.tsx` under `modelsDir`, where `<name>` is the model's own name (its `@table` name, e.g. `customers` — not the `.tsp` file's basename):
 
 ```
 models/
-  customer.model.ts       # defineModel('customers', { ... })
+  customer.tsp            # @table("customers") model Customer { ... }
   customers.form.tsx       # replaces customers' generated create/edit form
 ```
 
@@ -208,11 +207,11 @@ Replacing a whole form is sometimes more than a single field needs. Add a `<mode
 
 ```
 models/
-  customer.model.ts         # defineModel('customers', { fields: { email: field.string(...), ... } })
+  customer.tsp              # @table("customers") model Customer { email: string; ... }
   customers.email.input.tsx  # replaces the `email` field's input everywhere on `customers`
 ```
 
-No change to the model definition is needed — this is purely a filename, unlike `field.custom(name, base)` (a separate, model-declared mechanism keyed by a custom type name, `core/field.ts`), which this takes priority over if both somehow apply to the same field. `ratchet generate` rejects a `<model>.<field>.input.tsx` that doesn't match a real model and one of its declared fields, a name with no `.` separating them, and two inputs declared for the same model+field.
+No change to the model declaration is needed — this is purely a filename, unlike `@custom("name")` (a separate, model-declared mechanism keyed by a custom type name), which this takes priority over if both somehow apply to the same field. `ratchet generate` rejects a `<model>.<field>.input.tsx` that doesn't match a real model and one of its declared fields, a name with no `.` separating them, and two inputs declared for the same model+field.
 
 The file's default export receives the same props the generated switch itself uses (`FieldInputProps`, also what a `field.custom()` renderer receives) — `value`/`onChange`/`error`/`mode`, plus `field` (this field's own metadata), `inputKey` (the key to `onChange`/the save payload — usually `field.key`, but a `sensitive`+`writeAs` field like a password submits under its `writeAs` instead), and `modelName`:
 

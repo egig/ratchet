@@ -46,10 +46,10 @@ See [ADR 0004](https://github.com/egig/ratchet/blob/main/docs/adr/0004-sqlite-li
 for the full per-field-kind column mapping (e.g. `boolean` → `integer({mode:'boolean'})`,
 `datetime` → an ISO-8601 UTC string either way) and the handful of Postgres-only SQL constructs
 (`ILIKE`, jsonb containment, cursor-pagination's row-value comparison) that needed a
-SQLite-portable rewrite. None of this affects application code — `field.*` declarations and the
+SQLite-portable rewrite. None of this affects application code — model declarations and the
 REST API's wire shape are identical across both drivers.
 
-One difference you might notice: `field.enum()` gets a database `CHECK` constraint on Postgres
+One difference you might notice: an enum field (a union of string literals) gets a database `CHECK` constraint on Postgres
 only. drizzle-kit misreads SQLite `CHECK` constraints, which made `ratchet dev` rebuild every
 table on every sync and fail when a column was added. On SQLite, enum values are still enforced by
 the validators on every API write. Raw SQL writes from your own `routes/` code aren't checked by

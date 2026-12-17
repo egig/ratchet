@@ -54,8 +54,7 @@ PASS/FAIL line per step. When something is wrong, the error names the file, and 
 says what to change:
 
 ```text
-error: model 'posts': field 'authorId' references unknown model 'Author'. Known models: ...
-fix:   The first argument to field.reference()/manyToMany() is the target's table name (the string passed to defineModel, e.g. 'products'), not its export name.
+models/blog/post.tsp:4:12 - error invalid-ref: Unknown identifier Author
 ```
 
 `bun run dev` prints the same kind of error when a save breaks something. It keeps the last good

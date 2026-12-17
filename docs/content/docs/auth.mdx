@@ -155,13 +155,14 @@ better-auth looks emails up lowercased, so the `UPDATE` keeps mixed-case address
 
 Every route on the generic `/api/:model` router requires a matching permission entry on the user's `Role.permissions` list by default — including reads, which use an implicit `'read'` action (there's no per-model `read` operation to compose a pipeline step into, unlike create/update/remove). A model author doesn't need to do anything to get this; it applies automatically, the same way `redactSensitiveFields` or `?include=` do.
 
-A model that must stay reachable with no session at all (a public read-only catalog, say) opts out with `api: { public: true }`:
+A model that must stay reachable with no session at all (a public read-only catalog, say) opts out with `@api(#{ public: true })`:
 
-```ts
-export const Announcement = defineModel('announcements', {
-  fields: { /* ... */ },
-  api: { public: true },
-});
+```tsp
+@table("announcements")
+@api(#{ public: true })
+model Announcement {
+  // ...
+}
 ```
 
 `public` applies to every verb on that model — there's no per-operation granularity today.
@@ -208,7 +209,7 @@ This is **secure-by-default, with no implicit "all fields"**: a role with a `(re
 
 Two things are always exempt from field-level permission, for every role:
 
-- **Auto-injected system columns** (`id`, `createdAt`, `updatedAt`, `deletedAt`, `createdById`) — they aren't declarable via `field.*` in the first place, and gating them would break pagination cursors, `?include=`, and file-field URLs for no security benefit.
+- **Auto-injected system columns** (`id`, `createdAt`, `updatedAt`, `deletedAt`, `createdById`) — they can't be declared as properties (the compiler rejects those names), and gating them would break pagination cursors, `?include=`, and file-field URLs for no security benefit.
 - **`sensitive: true`** fields (e.g. `Account.password`) — that's a separate, absolute, non-role-based redaction: it never reaches *any* role, whereas field permission is about fields that are fine for some roles but not others.
 
 `?include=`d relations are filtered by the same field grant, using the requesting role's `read` permission on the *related* model — embedding a row via `?include=` can't be used to see fields that model's own permission denies.

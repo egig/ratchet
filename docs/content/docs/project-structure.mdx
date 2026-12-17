@@ -15,16 +15,18 @@ my-app/
 ├── seed.ts                    # sample data, loaded by `dev` and `seed`
 ├── .gitignore
 │
-├── models/                    # one defineModel(...) per *.model.ts file
-│   ├── example.model.ts       # no subfolder → no Domain
+├── models/                    # *.tsp declarations; a .ts file beside one holds its pipelines
+│   ├── example.tsp            # no subfolder → no Domain
 │   ├── shop/                  # Domain "shop"
-│   │   ├── category.model.ts
-│   │   ├── product.model.ts
-│   │   ├── order.model.ts
-│   │   └── order-item.model.ts
+│   │   ├── category.tsp
+│   │   ├── product.tsp
+│   │   ├── order.tsp
+│   │   ├── order.ts           # pipelines for order.tsp's operations
+│   │   └── order-item.tsp
 │   └── website/               # Domain "website"
-│       ├── page.model.ts
-│       ├── contact.model.ts
+│       ├── page.tsp
+│       ├── page.ts
+│       ├── contact.tsp
 │       └── settings.domain.ts # Domain Settings for "website"
 │
 ├── routes/                    # public website (React Router, file path = URL)
@@ -62,7 +64,8 @@ After `bun run dev` you'll also have `local.db`, the SQLite database file (git-i
 | `ratchet.config.ts` | `defineConfig(...)`: `db`, `modelsDir`, `generatedDir`, `migrationsDir`, `consolePath`, `auth`, `plugins` — see [Configuration](/docs/configuration) | rarely |
 | `package.json` | dependencies and scripts (`dev`, `check`, `seed`, `generate`, `migrate`, …) | yes |
 | `tsconfig.json` | NodeNext module resolution — import `.ts` files with a `.js` extension | rarely |
-| `models/**/*.model.ts` | one model per file; drives the table, validators, REST API, and console screens | yes |
+| `models/**/*.tsp` | model declarations (TypeSpec); drive the table, validators, REST API, and console screens | yes |
+| `models/**/<name>.ts` | the pipelines a `<name>.tsp` binds its operations to | yes |
 | `models/<folder>/` | the folder name is the model's Domain (console sidebar section) | yes |
 | `models/<folder>/settings.domain.ts` | `defineDomain(...)`: console-editable settings for that Domain | yes |
 | `routes/**/*.tsx` | the public site; mounted only when `routes/root.tsx` exists | yes |
@@ -76,13 +79,16 @@ After `bun run dev` you'll also have `local.db`, the SQLite database file (git-i
 
 ## `models/`
 
-Ratchet scans `modelsDir` (default `models/`) for `*.model.ts` files. Each exports one
-`defineModel('<table_name>', { ... })`. See [Models & Fields](/docs/models).
+Ratchet compiles every `*.tsp` file under `modelsDir` (default `models/`) as one TypeSpec program;
+each declares one or more `@table("<table_name>") model ...`. An operation declared in a `.tsp` is
+implemented by the same-named export of the `.ts` file next to it. See [Models & Fields](/docs/models)
+and [Custom Operations](/docs/custom-operations). Older `*.model.ts` files calling `defineModel()` are
+still scanned.
 
-A model's **Domain** comes from its top-level subfolder: `models/shop/product.model.ts` belongs to
+A model's **Domain** comes from its top-level subfolder: `models/shop/product.tsp` belongs to
 `shop`, and appears under a "shop" section in the console sidebar. A model directly in `models/`,
-like `example.model.ts`, has no Domain. Deeper nesting doesn't create sub-Domains —
-`models/shop/catalog/x.model.ts` is still `shop`.
+like `example.tsp`, has no Domain. Deeper nesting doesn't create sub-Domains —
+`models/shop/catalog/x.tsp` is still `shop`.
 
 A `*.domain.ts` file (the scaffold names it `settings.domain.ts`) next to a Domain's models declares its **Domain Settings**: values
 stored in the database, edited in the console, and read at request time. The scaffold's

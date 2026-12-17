@@ -14,7 +14,7 @@ import { bundle } from './.ratchet/app.js'; // written by `ratchet generate`
 const app = await createRatchetApp({
   db,                                     // required — an AnyDb handle, e.g. from createDb() (@egig/ratchet/core)
   bundle,                                 // required — { models, domains, web? }
-  storage,                                // optional — omit and `field.file` writes 500
+  storage,                                // optional — omit and `File` field writes 500
   consoleAssets,                          // optional — omit and the console isn't mounted
   consolePath: '/console',                // default; validated, must not collide with /api
   // web: { entrySrc, publicDir, generatedDir },  // only to serve the src/web/ site

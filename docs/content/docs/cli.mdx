@@ -13,10 +13,11 @@ Scaffolds a ready-to-run project in the current directory. It writes `package.js
 
 ## `ratchet generate`
 
-Reads `models/**/*.model.ts` and emits, into `generatedDir` (`.ratchet/` by default):
+Compiles `models/**/*.tsp` (see [Models & Fields](/docs/models); legacy `*.model.ts` files are still scanned too) and emits, into `generatedDir` (`.ratchet/` by default):
 
 - `schema.ts` — the Drizzle schema
 - `validators.ts` — Zod validators
+- `models.ts` — the `defineModel` value of every `.tsp` model, with its operations bound to the functions the `.tsp` names, so the server never loads the TypeSpec compiler
 - `registry.ts` — the model registry `ratchet serve` and `ratchet build` read from
 - `console-forms.ts` — the [custom console form](/docs/console#custom-forms) registry, one entry per `models/**/*.form.tsx`
 - `console-field-inputs.ts` — the [custom field input](/docs/console#custom-field-inputs) registry, one entry per `models/**/*.input.tsx`
